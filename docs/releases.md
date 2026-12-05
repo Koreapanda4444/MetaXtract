@@ -2,6 +2,12 @@
 
 [English](releases.md) | [한국어](releases_KR.md)
 
+## 0.3.0
+
+Completes the existing development plan and [Phase 9 final acceptance](finalization.md). Extended XMP/sidecar associations, bounded C2PA/PDF cryptographic verification, protected PDF sessions, verified sanitized copies, incremental rescans and optional directory monitoring remain in the native desktop/CLI. Final acceptance adds damaged/boundary regressions, rendered GUI evidence, previous-installer upgrade checks, bilingual guide reconciliation and checked source/license/signing provenance.
+
+See the [bilingual release notes and support limits](release-0.3.0.md). The published release links the exact successful CI and commit. Actual signing/notarization states are recorded in each checksummed signing report. Preparation does not publish; final publication requires a separate versioned publish commit and fresh complete CI.
+
 ## 0.2.0
 
 The desktop adds keyboard shortcuts and searchable commands, grouped export/security/case/diagnostic tools, guided CSV/JSONL/HTML/JSON delivery, form-based redaction with preview, report/signature/verification review, reusable presets and persistent task/error history. Update checking is manual and does not send evidence or install software automatically. Cached summaries/timeline filtering and context-bound background results improve responsiveness and case transitions.

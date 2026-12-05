@@ -1,0 +1,6 @@
+{
+  "version": "0.3.0",
+  "state": "prepare",
+  "previous_phase_commit": "a628ac237101d4988a3ac8d968698127da02334e",
+  "publication": "Only the exact publish commit after complete CI can publish."
+}
