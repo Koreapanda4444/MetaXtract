@@ -22,8 +22,8 @@ Python·Rust·CMake·ExifTool·ffprobe나 시스템에 별도로 설치한 메�
 기록하고 C++ ABI 요구 사항도 포함합니다. 이전 배포판이나 다른 CPU에서의 호환성을
 보장하지는 않습니다. macOS 번들도 필요한 최소 OS 버전을 기록합니다. Linux에는
 정상적인 X11·Wayland 그래픽 환경과 한국어 표시용 글꼴이 필요합니다. macOS는 시스템
-프레임워크를 사용합니다. 현재 macOS CI 패키지는 임시 서명을 사용하며 Developer ID
-공증은 하지 않습니다. Gatekeeper가 차단하면 운영체제의 명시적인 열기 기능을 사용하세요.
+프레임워크를 사용합니다. 자격 정보가 없으면 macOS 패키지는 임시 서명을 사용하며 공증하지 않습니다.
+릴리스의 실제 서명 상태 보고서를 확인하세요. Gatekeeper가 차단하면 운영체제의 명시적인 열기 기능을 사용하세요.
 
 전용 파서는 CLI·GUI 실행 파일 옆에 있어야 합니다. Unix는 상대 실행 경로로 포함한
 라이브러리를 찾고 Windows는 실행 파일 옆의 DLL을 사용합니다. 분석 엔진을 위한
@@ -131,12 +131,14 @@ Linux 압축 배포는 `./desktop-integration.sh`로 현재 경로·아이콘을
 
 Windows·Linux의 내부 GUI·CLI·파서는 `runtime/bin/`, Linux 라이브러리는 `runtime/lib/`에 있습니다. 루트 실행기는 `--cli`로 내부 CLI를 실행합니다. 구성을 통째로 유지하세요. macOS 앱 번들에는 의존성 고지 사본도 포함합니다. AppImage도 호환되는 OS 그래픽·글꼴과 `package.json`의 glibc·C++ ABI가 필요하며 DEB는 실제 빌드의 ABI에서 의존성 하한을 계산합니다.
 
-선택 서명은 빌드 전 `METAXTRACT_MACOS_IDENTITY`를 구성된 Developer ID로 지정합니다. 기존 notarytool 키체인 프로필을 `METAXTRACT_NOTARY_PROFILE`로 지정하면 제출·공증 부착을 수행합니다. 자격 정보는 빌드 환경에만 둡니다. 미설정 시 macOS는 임시 서명이며 **공증되지 않습니다**. Windows EXE·설치 파일도 **Authenticode 서명이 없습니다**. 소스·체크섬·빌드 출처를 검토한 뒤 OS의 명시적인 신뢰 승인 기능을 사용하세요.
+Windows 선택 서명은 `METAXTRACT_WINDOWS_PFX_BASE64`·`METAXTRACT_WINDOWS_PFX_PASSWORD`, macOS Developer ID Application 서명은 `METAXTRACT_MACOS_P12_BASE64`·`METAXTRACT_MACOS_P12_PASSWORD`를 사용합니다. CI는 신뢰하는 main Push의 패키지 단계에서만 저장소 비밀 값을 읽습니다. 가져온 인증서는 임시 Windows 인증서 저장소 또는 macOS 키체인에 두고 패키징 후 제거합니다. Microsoft REDIST 파일은 수정하지 않습니다. 앱 실행 파일·라이브러리와 Setup EXE 서명 후 Authenticode를 검증합니다.
 
-네이티브 형식 검증은 NSIS 설치·재설치·제거와 EXE 내부 리소스, 읽기 전용 DMG 탑재·복사 앱 실행, AppImage 추출 실행, 일회용 CI의 DEB 설치·재설치·제거를 확인합니다. GUI 검증에서는 실제 스캔·필터 검색·상세 보기·분석·CSV/JSONL/HTML/JSON 내보내기·원본 보존을 확인하며 기존 압축 배포 롤백·이전 케이스 호환성 검증도 유지합니다.
+공증은 `METAXTRACT_NOTARY_KEY_BASE64`·`METAXTRACT_NOTARY_KEY_ID`·`METAXTRACT_NOTARY_ISSUER`를 구성합니다. 로컬 macOS 빌드는 기존 `METAXTRACT_MACOS_IDENTITY`·`METAXTRACT_NOTARY_PROFILE`도 사용할 수 있습니다. 구성한 서명이 실패하면 중단하지만 자격 정보가 없다는 이유로 배포를 막지는 않습니다. 미설정 시 Windows는 **미서명**, macOS는 **임시 서명·미공증**입니다. `MetaXtract-signing-<version>-<target>.json`과 체크섬에 실제 상태·커밋을 기록합니다. 소스·체크섬·출처를 검토한 뒤 OS의 명시적인 신뢰 승인 기능을 사용하세요.
+
+네이티브 형식 검증은 NSIS 설치·보존된 이전 설치 파일이 있을 때 업데이트·재설치·제거와 EXE 내부 리소스, 읽기 전용 DMG 탑재·복사 앱 실행, AppImage 추출 실행, 일회용 CI의 DEB 설치·재설치·제거를 확인합니다. GUI 검증에서는 실제 스캔·필터 검색·상세 보기·분석·CSV/JSONL/HTML/JSON 내보내기·원본 보존·정화 사본·증분 재스캔·감시 시작·일시정지·재개·종료를 확인합니다. 설치 산출물에 실제 렌더링 화면과 작업 보고서를 보존합니다. 자동 네이티브 GUI 검사이며 사람에 의한 사용성·접근성 및 모든 GPU 조합은 검증하지 않았습니다. 또한 기존 압축 배포 롤백·이전 케이스 호환성 검증도 유지합니다.
 
 Linux 실행 파일은 Ubuntu 24.04 실행기에서 빌드해 glibc 기준을 고정하고 설치 검증은 ubuntu-latest에서 수행해 이후 환경과의 호환성을 확인합니다. 실제 ABI 하한은 package.json을 기준으로 합니다. 릴리스에는 개별 .sha256 파일과 SHA256SUMS를 함께 제공합니다.
 
-게시에는 main의 `chore(release):` 준비 커밋이 필요합니다. 해당 CI는 실행 패키지·대응 소스를 새로 빌드하며 게시기는 준비 커밋이 최신 main인지 다시 확인한 뒤 실행 파일·체크섬을 올립니다.
+게시에는 main의 정확한 `chore(release): publish MetaXtract <version>` 커밋과 해당 SHA의 전체 CI 성공이 필요합니다. `chore(release): prepare ...`는 게시할 수 없습니다. 게시 의도 파일에 검증한 부모 준비 커밋과 CI를 기록합니다. 두 릴리스 커밋의 CI는 패키지·대응 소스를 새로 빌드합니다. 게시기는 구성 목록·의존성 잠금·고지·대응 소스·버전·커밋·서명 보고서를 검사하고 초안으로 업로드합니다. 업로드·다운로드 체크섬과 버전 태그를 확인하고 main을 다시 검사한 뒤 공개하며 다운로드를 재검증합니다. [Phase 9](finalization_KR.md)를 참고하세요.
 
 `--native-formats`는 깨끗한 일회용 검증 환경에서 사용합니다. 실제 셸·레지스트리 등록과 OS 패키지 관리자를 실행하므로 CI에서 이 옵션을 켜며, 일반 압축·GUI 검증은 전용 임시 공간을 사용합니다. DEB는 libxkbcommon-x11을 포함한 X11·Wayland 실행 라이브러리를 선언하고 데스크톱 포털 제공자·한국어 글꼴을 권장합니다.

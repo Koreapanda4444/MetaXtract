@@ -92,10 +92,12 @@ def pe_resources(path: Path) -> None:
         raise ValueError("EXE contains no valid icon image")
 
 
-def verify_formats(directory: Path, gui: bool, graphics: Path | None) -> dict:
+def verify_formats(directory: Path, gui: bool, graphics: Path | None, previous: Path | None = None) -> dict:
     from verify import environment, windows_graphics, write_evidence
 
     assets = directory.resolve()
+    reports = [json.loads(p.read_text(encoding="utf-8")) for p in assets.glob("MetaXtract-signing-*.json")]
+    signing = reports[0] if len(reports) == 1 else {}
     with tempfile.TemporaryDirectory(
         prefix="MetaXtract native install 한글 "
     ) as temporary:
@@ -160,12 +162,29 @@ def verify_formats(directory: Path, gui: bool, graphics: Path | None) -> dict:
             except FileNotFoundError:
                 pass
             app = base / "Installed application"
+            previous_version = None
+            old_setups = list(previous.glob("*-Windows-Setup.exe")) if previous else []
+            if len(old_setups) == 1:
+                run(old_setups[0], "/S", nsis_directory=app)
+                old = runtime(app)
+                previous_version = old.get("version")
+                retained = app / "user-evidence.txt"
+                retained.write_text("preserve evidence", encoding="utf-8")
             run(setup, "/S", nsis_directory=app)
             manifest = runtime(app)
+            if old_setups and retained.read_text() != "preserve evidence":
+                raise ValueError("Native previous-package upgrade erased user evidence")
+            if signing.get("windows_signing") == "authenticode-verified":
+                for executable in (setup, app / "MetaXtract.exe", app / manifest["executables"]["gui"]):
+                    run("powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "$s=Get-AuthenticodeSignature -LiteralPath '" + str(executable).replace("'", "''") + "'; if($s.Status -ne 'Valid'){exit 1}")
+
             for role in ("launcher", "gui"):
                 pe_resources(app / manifest["executables"][role])
             key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MetaXtract"
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as registry:
+                if manifest.get("version") and winreg.QueryValueEx(registry, "DisplayVersion")[0] != manifest["version"]:
+                    raise ValueError("Installer version registration differs from package")
                 if (
                     str(app / "MetaXtract.exe")
                     not in winreg.QueryValueEx(registry, "DisplayIcon")[0]
@@ -201,6 +220,10 @@ def verify_formats(directory: Path, gui: bool, graphics: Path | None) -> dict:
                 raise ValueError("Uninstall registration was retained")
             return {
                 "nsis_install_upgrade_remove": True,
+                "previous_installer": bool(old_setups),
+                "previous_version": previous_version,
+                "current_version": manifest.get("version"),
+                "windows_signing": signing.get("windows_signing", "unsigned"),
                 "embedded_exe_resources": True,
                 "unowned_data_preserved": True,
             }
@@ -229,7 +252,11 @@ def verify_formats(directory: Path, gui: bool, graphics: Path | None) -> dict:
             finally:
                 run("hdiutil", "detach", mount, system_tool=True)
             shutil.rmtree(app)
-            return {"dmg_mount_copy_run_remove": True, "notarization_claimed": False}
+            notarized = signing.get("notarization") == "notarized-stapled-verified"
+            if notarized:
+                run("xcrun", "stapler", "validate", image, system_tool=True)
+            return {"dmg_mount_copy_run_remove": True, "macos_signing": signing.get("macos_signing", "ad-hoc"),
+                    "notarization_verified": notarized}
         (image,) = assets.glob("*.AppImage")
         image.chmod(0o755)
         run(image, "--appimage-extract-and-run", "--cli", "inspect", evidence)

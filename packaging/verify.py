@@ -437,7 +437,7 @@ def main() -> int:
     result = workflow(current, previous, args.gui_smoke, args.windows_opengl_directory, args.dist / "desktop-acceptance")
     if args.native_formats:
         from platform_verify import verify_formats
-        result["native_formats"] = verify_formats(args.dist, args.gui_smoke, args.windows_opengl_directory)
+        result["native_formats"] = verify_formats(args.dist, args.gui_smoke, args.windows_opengl_directory, baseline)
     destination = args.dist / "installation-verification.json"
     destination.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result))

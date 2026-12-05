@@ -21,6 +21,7 @@ import appimage
 import installers
 import linux
 import runtime
+import signing
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = {"cli": "metaxtract", "gui": "metaxtract-gui", "worker": "metaxtract-worker", "launcher": "metaxtract-launcher"}
@@ -158,6 +159,7 @@ def assemble(root: Path, programs: dict[str, Path], native: Path) -> dict:
         linux.desktop(root)
     copy_licenses(root, native)
     distribution_sources = appimage.prepare(ROOT, root) if sys.platform.startswith("linux") else []
+    windows_signing = signing.windows(paths) if os.name == "nt" else "not-applicable"
     if os.name == "nt":
         redist = runtime.windows_crt()
         while True:
@@ -196,13 +198,15 @@ def assemble(root: Path, programs: dict[str, Path], native: Path) -> dict:
             plistlib.dump(info, stream)
         identity = os.environ.get("METAXTRACT_MACOS_IDENTITY", "-")
         flags = [] if identity == "-" else ["--options", "runtime", "--timestamp"]
+        if os.environ.get("METAXTRACT_MACOS_KEYCHAIN"):
+            flags += ["--keychain", os.environ["METAXTRACT_MACOS_KEYCHAIN"]]
         for path in paths:
             subprocess.run(["codesign", "--force", *flags, "--sign", identity, str(path)], check=True)
         subprocess.run(["codesign", "--force", *flags, "--sign", identity, str(root / "MetaXtract.app")], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(root / "MetaXtract.app")], check=True)
     return {"executables": executables, "runtime": checked, "distribution_sources": distribution_sources,
-            "macos_signing": "developer-id" if os.environ.get("METAXTRACT_MACOS_IDENTITY") else "ad-hoc",
-            "notarization_requested": bool(os.environ.get("METAXTRACT_NOTARY_PROFILE"))}
+            "windows_signing": windows_signing,
+            "macos_signing": ("developer-id" if os.environ.get("METAXTRACT_MACOS_IDENTITY", "-") != "-" else "ad-hoc") if sys.platform == "darwin" else "not-applicable"}
 
 
 def sources(destination: Path, revision: str, dirty: bool) -> list[dict]:
@@ -309,7 +313,7 @@ def checksum_file(path: Path) -> None:
     path.with_name(path.name + ".sha256").write_text(sha256(path) + "  " + path.name + "\n", encoding="ascii")
 
 
-def main() -> int:
+def build_main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--allow-dirty", action="store_true", help="mark an uncommitted local verification build")
@@ -343,7 +347,7 @@ def main() -> int:
         version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
         source = stage / ("MetaXtract-sources-" + version + "-" + target + ".tar.gz")
         included = sources(source, revision, dirty)
-        manifest.update({"schema": 1, "target": target, "git_commit": revision, "source_dirty": dirty,
+        manifest.update({"schema": 1, "version": version, "target": target, "git_commit": revision, "source_dirty": dirty,
                          "native_sources": included, "source_archive": source.name,
                          "source_sha256": sha256(source), "rustc": runtime.output("rustc", "--version").strip(),
                          "directories": [p.relative_to(root).as_posix() for p in sorted(root.rglob("*")) if p.is_dir()],
@@ -365,12 +369,18 @@ def main() -> int:
             if portable.exists():
                 shutil.rmtree(portable)
             shutil.copytree(root, portable)
+        notarization = "not-applicable"
         if os.name == "nt":
             version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-            checksum_file(installers.windows(root, args.out, version))
+            setup = installers.windows(root, args.out, version)
+            if signing.windows([setup]) != manifest["windows_signing"]:
+                raise ValueError("installer and runtime signing states differ")
+            checksum_file(setup)
         if sys.platform == "darwin":
             version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-            checksum_file(installers.macos(root, args.out, version))
+            image = installers.macos(root, args.out, version)
+            notarization = signing.notarize(image, os.environ.get("METAXTRACT_MACOS_IDENTITY", "-"))
+            checksum_file(image)
         if sys.platform.startswith("linux"):
             version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
             for path in linux.formats(root, args.out, version, manifest["runtime"]):
@@ -379,9 +389,20 @@ def main() -> int:
             destination = args.out / path.name
             os.replace(path, destination)
             checksum_file(destination)
+        report = args.out / ("MetaXtract-signing-" + version + "-" + target + ".json")
+        report.write_text(json.dumps({"version": version, "target": target, "git_commit": revision,
+                                     "windows_signing": manifest["windows_signing"],
+                                     "macos_signing": manifest["macos_signing"],
+                                     "notarization": notarization}, indent=2) + "\n", encoding="utf-8")
+        checksum_file(report)
         print(json.dumps({"package": str(args.out / archive.name), "sources": str(args.out / source.name),
                           "target": target, "git_commit": revision, "source_dirty": dirty}))
     return 0
+
+
+def main() -> int:
+    with signing.credentials():
+        return build_main()
 
 
 if __name__ == "__main__":

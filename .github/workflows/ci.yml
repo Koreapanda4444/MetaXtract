@@ -157,6 +157,7 @@ jobs:
         run: |
           python conformance/validate.py --cargo
           python -m ruff check --target-version py311 --select E4,E7,E9,F,I packaging conformance
+          python -m unittest discover -s packaging -p "test_*.py"
       - name: Verify upstream release commits
         if: runner.os == 'Linux'
         run: python conformance/validate.py --online
@@ -187,6 +188,14 @@ jobs:
         run: choco install nsis --no-progress -y
       - name: Build standalone Rust package
         timeout-minutes: 15
+        env:
+          METAXTRACT_WINDOWS_PFX_BASE64: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_WINDOWS_PFX_BASE64 || '' }}
+          METAXTRACT_WINDOWS_PFX_PASSWORD: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_WINDOWS_PFX_PASSWORD || '' }}
+          METAXTRACT_MACOS_P12_BASE64: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_MACOS_P12_BASE64 || '' }}
+          METAXTRACT_MACOS_P12_PASSWORD: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_MACOS_P12_PASSWORD || '' }}
+          METAXTRACT_NOTARY_KEY_BASE64: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_NOTARY_KEY_BASE64 || '' }}
+          METAXTRACT_NOTARY_KEY_ID: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_NOTARY_KEY_ID || '' }}
+          METAXTRACT_NOTARY_ISSUER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.METAXTRACT_NOTARY_ISSUER || '' }}
         run: python packaging/build.py
       - uses: actions/upload-artifact@v4
         with:
