@@ -4,7 +4,10 @@ mod c2pa_verification;
 mod detection;
 mod extraction;
 mod pdf_certificates;
-pub use c2pa_verification::verify_c2pa;
+pub use c2pa_verification::{
+    C2paTrustPolicy, C2paVerificationOptions, inspect_c2pa_association, verify_c2pa,
+    verify_c2pa_with_options,
+};
 mod pdf_signatures;
 pub use pdf_certificates::PdfTrustPolicy;
 pub use pdf_signatures::{verify_pdf_signatures, verify_pdf_signatures_with_policy};

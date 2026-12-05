@@ -114,6 +114,7 @@ pub(crate) fn selected_parsers(bytes: &[u8], name: &[u8]) -> Vec<&'static str> {
     if bytes.starts_with(b"\x89PNG")
         || bytes.starts_with(b"\xff\xd8")
         || bytes.get(4..8) == Some(b"jumb")
+        || bytes.get(4..8) == Some(b"ftyp")
         || lower.ends_with(".c2pa")
     {
         result.push("c2pa.manifest");

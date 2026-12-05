@@ -69,7 +69,7 @@ public:
 class C2pa final:public Parser {
 public:
     const ParserCapability& capability() const noexcept override {
-        static const ParserCapability value{"c2pa.manifest","Bounded C2PA JUMBF manifest and assertion extraction","builtin",Probe|Extract,{"jpeg","png","c2pa"}};return value;
+        static const ParserCapability value{"c2pa.manifest","Bounded C2PA JUMBF and BMFF manifest extraction","builtin",Probe|Extract,{"jpeg","png","c2pa","mp4","mov","heif","heic","avif"}};return value;
     }
     ParseStatus run(ParserContext& context) const override {
         Reader r(context,0,context.source_size(),"c2pa.container");unsigned stores=0;
@@ -130,6 +130,62 @@ public:
                         auto packet=r.window(at+8,length,"c2pa.store"+std::to_string(stores));if(Store(packet,stores).inspect()) {++stores;r.derived("manifest_segment_offset",at);r.derived("manifest_segment_length",length+12);}
                     }
                     at+=12+length;if(type=="IEND") {break;}
+                }
+            } else if(prefix.size()>=8 && (starts(prefix,"ftyp",4) || starts(prefix,"uuid",4) || starts(prefix,"wide",4))) {
+                // C2PA 2.3 Annex A.5: root UUID FullBox, purpose, auxiliary offset, JUMBF.
+                // Child media boxes are not interpreted here; every root range is preserved
+                // for the separate bounded BMFF hard-binding verifier.
+                constexpr std::string_view c2pa_uuid("\xd8\xfe\xc3\xd6\x1b\x0e\x48\x3c\x92\x97\x58\x28\x87\x7e\xc4\x81",16);
+                r.decoded("carrier_format",ValueKind::Text,"bmff","c2pa");
+                unsigned index=0;bool ftyp=false,media=false;
+                for(std::uint64_t at=0;at<r.size;) {
+                    r.entry();const auto h=r.read(at,8);auto length=integer(h,0,4);std::uint64_t header=8;
+                    if(length==1) {length=integer(r.read(at+8,8),0,8);header=16;}
+                    else if(length==0) {length=r.size-at;}
+                    if(length<header) {throw Failure{ParseStatus::Malformed,"Invalid BMFF root box length",at};}
+                    r.require(at,length);const std::string type(h.begin()+4,h.end());
+                    Reader fields=r;fields.group="c2pa.bmff.box"+std::to_string(index++);
+                    fields.derived("box_offset",at);fields.derived("box_size",length);fields.derived("box_header_size",header);
+                    fields.put("box_type",ValueKind::Text,type,at+4,std::vector<std::uint8_t>(h.begin()+4,h.end()),"ASCII");
+                    if(type=="ftyp") {ftyp=true;}
+                    if(type=="moov" || type=="mdat") {media=true;}
+                    if(type=="uuid") {
+                        if(length<header+16) {throw Failure{ParseStatus::Malformed,"Truncated BMFF UUID",at};}
+                        const auto id=r.read(at+header,16);fields.put("box_uuid",ValueKind::Text,hex(id),at+header,id,"hex");
+                        if(starts(id,c2pa_uuid)) {
+                            if(length<header+21) {throw Failure{ParseStatus::Malformed,"Truncated C2PA BMFF FullBox",at};}
+                            const auto full=r.read(at+header+16,4);
+                            fields.put("fullbox_version_flags",ValueKind::Bytes,"",at+header+16,full);
+                            if(integer(full,0,4)!=0) {throw Failure{ParseStatus::Unsupported,"Unsupported C2PA BMFF FullBox version or flags",at};}
+                            const auto purpose_at=at+header+20;
+                            const auto data=r.read(purpose_at,std::min<std::uint64_t>(length-header-20,32));
+                            const auto end=std::find(data.begin(),data.end(),0);
+                            if(end==data.end()) {throw Failure{ParseStatus::Malformed,"Invalid C2PA BMFF purpose",at};}
+                            const std::string purpose(data.begin(),end);
+                            fields.put("box_purpose",ValueKind::Text,purpose,purpose_at,std::vector<std::uint8_t>(data.begin(),end),"UTF-8");
+                            if(purpose=="manifest") {
+                                if(!ftyp || media) {throw Failure{ParseStatus::Malformed,"C2PA BMFF manifest placement violates Annex A.5",at};}
+                                const auto offset=purpose_at+purpose.size()+1;r.require(offset,8);
+                                const auto auxiliary=integer(r.read(offset,8),0,8);fields.derived("first_auxiliary_offset",auxiliary);
+                                if(auxiliary!=0) {r.decoded("bmff_unsupported_scope",ValueKind::Text,"auxiliary_merkle_offset_not_verified","c2pa");}
+                                const auto store_at=offset+8;
+                                if(store_at>at+length || at+length-store_at<8) {throw Failure{ParseStatus::Malformed,"Missing BMFF C2PA store",at};}
+                                const auto store=box(r,store_at);
+                                if(store.size>at+length-store_at) {throw Failure{ParseStatus::Malformed,"C2PA store escapes BMFF carrier",at};}
+                                if(!context.budget().check_member_size(store.size)) {throw Failure{ParseStatus::Internal,"BMFF C2PA store size budget",at};}
+                                auto packet=r.window(store_at,store.size,"c2pa.store"+std::to_string(stores));
+                                if(Store(packet,stores).inspect()) {++stores;r.derived("manifest_segment_offset",at);r.derived("manifest_segment_length",length);}
+                                for(auto pad=store_at+store.size;pad<at+length;) {
+                                    const auto bytes=r.read(pad,std::min<std::uint64_t>(65536,at+length-pad));
+                                    if(std::any_of(bytes.begin(),bytes.end(),[](auto value){return value!=0;})) {throw Failure{ParseStatus::Malformed,"Nonzero C2PA BMFF padding",pad};}
+                                    pad+=bytes.size();
+                                }
+                            } else if(purpose=="original" || purpose=="update" || purpose=="merkle") {
+                                r.decoded("bmff_unsupported_scope",ValueKind::Text,"update_or_auxiliary_merkle_carrier_not_verified","c2pa");
+                            } else {r.decoded("bmff_unsupported_scope",ValueKind::Text,"unknown_C2PA_BMFF_purpose","c2pa");}
+                        }
+                    }
+                    at+=length;
                 }
             } else if(prefix.size()>=8 && starts(prefix,"jumb",4)) {
                 if(!context.budget().check_member_size(r.size)) {throw Failure{ParseStatus::Internal,"C2PA store size budget",0};}

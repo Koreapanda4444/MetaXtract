@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod backend_claims;
+pub mod c2pa;
 mod containers;
 mod detection;
 mod evidence;

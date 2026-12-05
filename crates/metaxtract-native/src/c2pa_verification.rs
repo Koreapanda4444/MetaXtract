@@ -10,12 +10,58 @@ use openssl::{
     pkey::Id,
     rsa::Padding,
     sign::{RsaPssSaltlen, Verifier},
-    x509::X509,
+    stack::Stack,
+    x509::{
+        X509, X509StoreContext,
+        store::X509StoreBuilder,
+        verify::{X509VerifyFlags, X509VerifyParam},
+    },
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Cursor,
+    time::Instant,
 };
+#[path = "c2pa_bmff.rs"]
+mod bmff;
+
+/// An offline, caller-selected X.509 policy. No OS roots or network are consulted.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct C2paTrustPolicy {
+    pub id: String,
+    pub anchors_der: Vec<Vec<u8>>,
+    pub evaluation_time_unix: i64,
+}
+#[derive(Default)]
+pub struct C2paVerificationOptions<'a> {
+    pub external_asset: Option<&'a BoundedInput>,
+    pub trust: Option<&'a C2paTrustPolicy>,
+}
+
+/// Inspects a selected manifest/carrier and, only when explicitly supplied, a separate asset.
+pub fn inspect_c2pa_association(
+    manifest: &BoundedInput,
+    asset: Option<&BoundedInput>,
+    policy: Option<&C2paTrustPolicy>,
+    limits: ParserLimits,
+) -> Result<ExtractionResult, crate::NativeError> {
+    let started = Instant::now();
+    let mut result = crate::extract_parser(manifest, "c2pa.manifest", limits)?;
+    let mut remaining = limits;
+    remaining.max_wall_time_ms = limits
+        .max_wall_time_ms
+        .saturating_sub(started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32);
+    verify_c2pa_with_options(
+        manifest,
+        &mut result,
+        remaining,
+        &C2paVerificationOptions {
+            external_asset: asset,
+            trust: policy,
+        },
+    );
+    Ok(result)
+}
 type Check<T> = Result<T, &'static str>;
 fn text(v: &RawValue) -> Option<&str> {
     if let RawValue::Text(v) = v {
@@ -134,6 +180,7 @@ fn hex(data: &[u8]) -> String {
 struct CoseResult {
     algorithm: String,
     certificate: String,
+    chain: Vec<X509>,
 }
 fn cose(claim: &[u8], signature: &[u8]) -> Check<CoseResult> {
     let value = cbor(signature)?;
@@ -176,26 +223,34 @@ fn cose(claim: &[u8], signature: &[u8]) -> Check<CoseResult> {
     }
     let certificates = header(&protected, 33)?
         .or(header(unsigned, 33)?)
+        .or(field(&protected, "x5chain")?)
+        .or(field(unsigned, "x5chain")?)
         .ok_or("missing_signer_certificate")?;
-    let certificate = match certificates {
-        Value::Bytes(v) => v.as_slice(),
+    let certificate_bytes = match certificates {
+        Value::Bytes(v) => vec![v.as_slice()],
         Value::Array(v) if !v.is_empty() && v.len() <= 16 => {
             for certificate in v {
                 if bytes(certificate)?.len() > 64 * 1024 {
                     return Err("resource_limit");
                 }
             }
-            bytes(&v[0])?
+            v.iter().map(bytes).collect::<Check<Vec<_>>>()?
         }
         _ => return Err("malformed_certificate_chain"),
     };
-    if certificate.len() > 64 * 1024 {
-        return Err("resource_limit");
+    let mut chain = Vec::new();
+    for certificate in &certificate_bytes {
+        if certificate.len() > 64 * 1024 {
+            return Err("resource_limit");
+        }
+        let cert = X509::from_der(certificate).map_err(|_| "malformed_signer_certificate")?;
+        if cert.to_der().map_err(|_| "malformed_signer_certificate")? != *certificate {
+            return Err("non_der_or_trailing_certificate_bytes");
+        }
+        chain.push(cert);
     }
-    let cert = X509::from_der(certificate).map_err(|_| "malformed_signer_certificate")?;
-    if cert.to_der().map_err(|_| "malformed_signer_certificate")? != certificate {
-        return Err("non_der_or_trailing_certificate_bytes");
-    }
+    let certificate = certificate_bytes[0];
+    let cert = &chain[0];
     let key = cert.public_key().map_err(|_| "unsupported_signer_key")?;
     let structure = Value::Array(vec![
         Value::Text("Signature1".into()),
@@ -278,6 +333,100 @@ fn cose(claim: &[u8], signature: &[u8]) -> Check<CoseResult> {
         certificate: hex(
             &hash(MessageDigest::sha256(), certificate).map_err(|_| "certificate_digest_failed")?
         ),
+        chain,
+    })
+}
+
+struct TrustAssessment {
+    trust: String,
+    validity: &'static str,
+    reason: String,
+}
+fn certificate_trust(chain: &[X509], policy: Option<&C2paTrustPolicy>) -> TrustAssessment {
+    let assess = || -> Check<TrustAssessment> {
+        let Some(policy) = policy else {
+            return Ok(TrustAssessment {
+                trust: "unknown_no_C2PA_trust_policy".into(),
+                validity: "unverified_no_explicit_evaluation_time",
+                reason: "no_explicit_anchors_policy_or_evaluation_time".into(),
+            });
+        };
+        if policy.id.is_empty()
+            || policy.id.len() > 256
+            || policy.id.chars().any(char::is_control)
+            || policy.anchors_der.is_empty()
+            || policy.anchors_der.len() > 64
+            || policy.evaluation_time_unix < 0
+        {
+            return Err("invalid_explicit_trust_policy");
+        }
+        let mut store = X509StoreBuilder::new().map_err(|_| "certificate_store_error")?;
+        // X509StoreBuilder starts empty: never load system/default roots.
+        let mut seen = BTreeSet::new();
+        for anchor in &policy.anchors_der {
+            if anchor.len() > 64 * 1024 {
+                return Err("resource_limit");
+            }
+            let cert = X509::from_der(anchor).map_err(|_| "malformed_trust_anchor")?;
+            if cert.to_der().map_err(|_| "malformed_trust_anchor")? != *anchor {
+                return Err("non_der_or_trailing_trust_anchor");
+            }
+            if seen.insert(anchor) {
+                store
+                    .add_cert(cert)
+                    .map_err(|_| "certificate_store_error")?;
+            }
+        }
+        let mut param = X509VerifyParam::new().map_err(|_| "certificate_store_error")?;
+        // OpenSSL takes libc::time_t: i64 on the packaged 64-bit targets, but
+        // i32 on some 32-bit ABIs. Preserve overflow rejection for those builds.
+        #[allow(clippy::useless_conversion)]
+        let evaluation_time = policy
+            .evaluation_time_unix
+            .try_into()
+            .map_err(|_| "unsupported_evaluation_time")?;
+        param.set_time(evaluation_time);
+        param
+            .set_flags(X509VerifyFlags::X509_STRICT | X509VerifyFlags::CHECK_SS_SIGNATURE)
+            .map_err(|_| "certificate_store_error")?;
+        store
+            .set_param(&param)
+            .map_err(|_| "certificate_store_error")?;
+        let store = store.build();
+        let mut untrusted = Stack::new().map_err(|_| "certificate_store_error")?;
+        for cert in chain.iter().skip(1) {
+            untrusted
+                .push(cert.clone())
+                .map_err(|_| "certificate_store_error")?;
+        }
+        let mut context = X509StoreContext::new().map_err(|_| "certificate_store_error")?;
+        context
+            .init(&store, &chain[0], &untrusted, |context| {
+                let valid = context.verify_cert()?;
+                let error = context.error();
+                Ok(TrustAssessment {
+                    trust: if valid {
+                        "chain_valid_for_explicit_anchors_at_evaluation_time"
+                    } else {
+                        "untrusted_for_explicit_anchors_at_evaluation_time"
+                    }
+                    .into(),
+                    validity: if valid {
+                        "valid_at_explicit_evaluation_time"
+                    } else if matches!(error.as_raw(), 9 | 10) {
+                        "outside_certificate_validity_at_evaluation_time"
+                    } else {
+                        "unverified_chain_rejected"
+                    },
+                    reason: error.error_string().into(),
+                })
+            })
+            .map_err(|_| "certificate_chain_verification_error")
+    };
+    assess().unwrap_or_else(|error| TrustAssessment {
+        trust: error.into(),
+        validity: "unverified",
+        reason: error.into(),
     })
 }
 
@@ -475,6 +624,9 @@ struct BindingContext<'a> {
     carrier: &'a [(u64, u64)],
     run: &'a mut crate::ParserRun,
     limits: ParserLimits,
+    external: bool,
+    bmff: &'a [bmff::RootBox],
+    started: Instant,
 }
 fn binding(
     context: &mut BindingContext<'_>,
@@ -487,25 +639,44 @@ fn binding(
     let carrier = context.carrier;
     let limits = context.limits;
     let result = &mut context.run;
-    if carrier.is_empty() {
+    if carrier.is_empty() && !context.external && context.bmff.is_empty() {
         return Err("external_asset_required");
     }
     let candidates = boxes
         .iter()
-        .filter(|b| verified.contains(&b.id) && b.label == "c2pa.hash.data")
+        .filter(|b| {
+            verified.contains(&b.id)
+                && matches!(
+                    b.label,
+                    "c2pa.hash.data" | "c2pa.hash.bmff.v2" | "c2pa.hash.bmff.v3"
+                )
+        })
         .collect::<Vec<_>>();
     if candidates.len() != 1
         || boxes.iter().any(|b| {
             verified.contains(&b.id)
                 && b.label.starts_with("c2pa.hash.")
-                && b.label != "c2pa.hash.data"
+                && !matches!(
+                    b.label,
+                    "c2pa.hash.data" | "c2pa.hash.bmff.v2" | "c2pa.hash.bmff.v3"
+                )
         })
     {
         return Err("unsupported_or_missing_hard_binding");
     }
     let value = cbor(cbor_child(boxes, candidates[0].id, packet)?)?;
+    if candidates[0].label.starts_with("c2pa.hash.bmff.") {
+        return bmff::binding(context, &value, claim);
+    }
+    if !context.bmff.is_empty() {
+        return Err("unsupported_data_hash_for_bmff_asset");
+    }
     let mut ranges = Vec::new();
-    for range in array(required(&value, "exclusions")?)? {
+    for range in field(&value, "exclusions")?
+        .map(array)
+        .transpose()?
+        .unwrap_or(&[])
+    {
         ranges.push((
             uint(required(range, "start")?)?,
             uint(required(range, "length")?)?,
@@ -537,6 +708,9 @@ fn binding(
         .chain(std::iter::once((size, size)))
     {
         while at < end {
+            if context.started.elapsed().as_millis() > u128::from(limits.max_wall_time_ms) {
+                return Err("resource_limit");
+            }
             let count = (end - at).min(65536) as u32;
             if u64::from(count) > limits.max_read_bytes.saturating_sub(result.read_bytes) {
                 return Err("resource_limit");
@@ -563,6 +737,95 @@ fn binding(
     }
     Ok(())
 }
+
+fn ingredient_references(
+    boxes: &[BoxInfo<'_>],
+    manifest: &BoxInfo<'_>,
+    verified: &[u64],
+    claim: &Value,
+    packet: &[u8],
+) -> Check<Vec<u64>> {
+    if boxes.iter().any(|b| {
+        verified.contains(&b.id)
+            && b.label.starts_with("c2pa.ingredient")
+            && !matches!(
+                b.label.split("__").next().unwrap_or(""),
+                "c2pa.ingredient" | "c2pa.ingredient.v2" | "c2pa.ingredient.v3"
+            )
+    }) {
+        return Err("unsupported_ingredient_assertion_version");
+    }
+    let mut targets = BTreeSet::new();
+    let mut count = 0;
+    for node in boxes.iter().filter(|b| {
+        verified.contains(&b.id)
+            && matches!(
+                b.label.split("__").next().unwrap_or(""),
+                "c2pa.ingredient" | "c2pa.ingredient.v2" | "c2pa.ingredient.v3"
+            )
+    }) {
+        let value = cbor(cbor_child(boxes, node.id, packet)?)?;
+        let mut ingredient_manifest = None;
+        let mut signature_manifest = None;
+        for name in ["c2pa_manifest", "activeManifest", "claimSignature"] {
+            let Some(reference) = field(&value, name)? else {
+                continue;
+            };
+            count += 1;
+            if count > 1024 {
+                return Err("resource_limit");
+            }
+            let target = resolve(boxes, manifest, txt(required(reference, "url")?)?)?;
+            let target_manifest = if name == "claimSignature" {
+                if target.label != "c2pa.signature"
+                    || target.uuid != "6332637300110010800000aa00389b71"
+                {
+                    return Err("invalid_ingredient_signature_reference");
+                }
+                signature_manifest = Some(target.parent);
+                target.parent
+            } else {
+                if target.parent != 0
+                    || !matches!(
+                        target.uuid,
+                        "63326d6100110010800000aa00389b71" | "63326d6400110010800000aa00389b71"
+                    )
+                {
+                    return Err("unsupported_ingredient_manifest_type");
+                }
+                if ingredient_manifest.replace(target.id).is_some() {
+                    return Err("ambiguous_ingredient_manifest_reference");
+                }
+                target.id
+            };
+            let parent = boxes
+                .iter()
+                .find(|b| b.id == target_manifest)
+                .ok_or("missing_ingredient_manifest")?;
+            // Reject cycles and forward/self references; no unbounded recursion.
+            if parent.offset >= manifest.offset || parent.parent != 0 {
+                return Err("unsupported_cyclic_or_forward_ingredient_reference");
+            }
+            let wanted = bytes(required(reference, "hash")?)?;
+            let actual = hash(
+                digest(algorithm(reference, claim)?)?,
+                payload(target, packet)?,
+            )
+            .map_err(|_| "ingredient_digest_failed")?;
+            if actual.as_ref() != wanted {
+                return Err("invalid_ingredient_reference_hash");
+            }
+            targets.insert(target_manifest);
+        }
+        if ingredient_manifest.is_some()
+            && signature_manifest.is_some()
+            && ingredient_manifest != signature_manifest
+        {
+            return Err("ingredient_manifest_signature_target_mismatch");
+        }
+    }
+    Ok(targets.into_iter().collect())
+}
 fn observed(namespace: &str, key: &str, value: &str, stream: &str) -> NativeObservation {
     NativeObservation {
         namespace: namespace.into(),
@@ -584,8 +847,67 @@ fn observed(namespace: &str, key: &str, value: &str, stream: &str) -> NativeObse
 
 /// Adds independent scoped verdicts. A cryptographically valid claim never asserts content truth.
 pub fn verify_c2pa(input: &BoundedInput, result: &mut ExtractionResult, limits: ParserLimits) {
+    verify_c2pa_with_options(input, result, limits, &C2paVerificationOptions::default());
+}
+pub fn verify_c2pa_with_options(
+    input: &BoundedInput,
+    result: &mut ExtractionResult,
+    limits: ParserLimits,
+    options: &C2paVerificationOptions<'_>,
+) {
     if result.parser_id != "c2pa.manifest" {
         return;
+    }
+    let started = Instant::now();
+    // A fresh assessment replaces earlier derived verdicts and preserves every raw observation.
+    result
+        .observations
+        .retain(|o| !o.namespace.starts_with("c2pa.verification."));
+    let mut external_structure = None;
+    let mut asset_error = None;
+    if let Some(asset) = options.external_asset {
+        let mut available = limits;
+        available.max_read_bytes = limits.max_read_bytes.saturating_sub(result.run.read_bytes);
+        available.max_allocation_bytes = limits
+            .max_allocation_bytes
+            .saturating_sub(result.run.allocation_bytes);
+        available.max_decoded_bytes = limits
+            .max_decoded_bytes
+            .saturating_sub(result.run.decoded_bytes);
+        available.max_entries = limits.max_entries.saturating_sub(result.run.entries);
+        available.max_observations = limits
+            .max_observations
+            .saturating_sub(result.run.observations);
+        available.max_wall_time_ms = limits
+            .max_wall_time_ms
+            .saturating_sub(started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32);
+        match crate::extract_parser(asset, "c2pa.manifest", available) {
+            Ok(value) => {
+                result.run.read_bytes = result.run.read_bytes.saturating_add(value.run.read_bytes);
+                result.run.allocation_bytes = result
+                    .run
+                    .allocation_bytes
+                    .saturating_add(value.run.allocation_bytes);
+                result.run.decoded_bytes = result
+                    .run
+                    .decoded_bytes
+                    .saturating_add(value.run.decoded_bytes);
+                result.run.entries = result.run.entries.saturating_add(value.run.entries);
+                result.run.observations = result
+                    .run
+                    .observations
+                    .saturating_add(value.run.observations);
+                if value
+                    .error
+                    .as_ref()
+                    .is_some_and(|e| e.code != crate::NativeErrorCode::UnsupportedParser)
+                {
+                    asset_error = Some("external_asset_structure_unverified");
+                }
+                external_structure = Some(value);
+            }
+            Err(_) => asset_error = Some("external_asset_structure_unverified"),
+        }
     }
     let mut fields: BTreeMap<&str, BTreeMap<&str, &RawValue>> = BTreeMap::new();
     let mut carrier = Vec::new();
@@ -616,6 +938,28 @@ pub fn verify_c2pa(input: &BoundedInput, result: &mut ExtractionResult, limits: 
     let Some(packet) = packet else {
         return;
     };
+    let asset_observations = external_structure
+        .as_ref()
+        .map_or(result.observations.as_slice(), |v| {
+            v.observations.as_slice()
+        });
+    let bmff = bmff::roots(asset_observations);
+    if options.external_asset.is_some() {
+        carrier.clear();
+        let mut start = None;
+        for o in asset_observations
+            .iter()
+            .filter(|o| o.namespace == "c2pa.container")
+        {
+            if o.key == "manifest_segment_offset" {
+                start = number(&o.value);
+            } else if o.key == "manifest_segment_length"
+                && let (Some(at), Some(len)) = (start.take(), number(&o.value))
+            {
+                carrier.push((at, len));
+            }
+        }
+    }
     let mut boxes = Vec::new();
     for (namespace, fields) in &fields {
         if !namespace.starts_with("c2pa.store0.box") {
@@ -664,17 +1008,22 @@ pub fn verify_c2pa(input: &BoundedInput, result: &mut ExtractionResult, limits: 
         .get("c2pa.container")
         .and_then(|f| f.get("store_count"))
         .and_then(|v| number(v));
+    let mut local_states: BTreeMap<u64, bool> = BTreeMap::new();
     for (index, manifest) in manifests.iter().take(32).enumerate() {
         let namespace = format!("c2pa.verification.manifest{index}");
         let mut signature = "unverified_container";
         let mut assertions = "unverified_claim_signature";
         let mut content = "unverified_claim_signature";
         let mut extra = None;
+        let mut ingredients = "unverified_claim_signature";
+        let mut provenance = "unverified_claim_signature";
         let working = 8 * 1024 * 1024 + (packet.len() as u64).saturating_mul(16);
-        if working
-            > limits
-                .max_allocation_bytes
-                .saturating_sub(result.run.allocation_bytes)
+        if manifests.len() > 32
+            || started.elapsed().as_millis() > u128::from(limits.max_wall_time_ms)
+            || working
+                > limits
+                    .max_allocation_bytes
+                    .saturating_sub(result.run.allocation_bytes)
         {
             signature = "resource_limit";
         } else if result.error.is_none() && store_count == Some(1) {
@@ -726,23 +1075,54 @@ pub fn verify_c2pa(input: &BoundedInput, result: &mut ExtractionResult, limits: 
                         Err(error) => assertions = error,
                         Ok(verified) => {
                             assertions = "valid_referenced_assertion_hashes";
+                            match ingredient_references(&boxes, manifest, &verified, &claim, packet)
+                            {
+                                Err(error) => {
+                                    ingredients = error;
+                                    provenance = "unverified_ingredient_references";
+                                }
+                                Ok(targets) => {
+                                    ingredients = if targets.is_empty() {
+                                        "no_local_ingredient_manifest_references"
+                                    } else {
+                                        "valid_supported_local_ingredient_reference_hashes"
+                                    };
+                                    provenance = if targets
+                                        .iter()
+                                        .all(|id| local_states.get(id) == Some(&true))
+                                    {
+                                        "valid_supported_local_manifest_links"
+                                    } else {
+                                        "unverified_referenced_manifest_integrity"
+                                    };
+                                }
+                            }
                             if Some(manifest.id) != active {
                                 content = "not_current_asset_manifest";
                             } else {
-                                content = match binding(
-                                    &mut BindingContext {
-                                        input,
-                                        packet,
-                                        carrier: &carrier,
-                                        run: &mut result.run,
-                                        limits,
-                                    },
-                                    &boxes,
-                                    &verified,
-                                    &claim,
-                                ) {
-                                    Ok(()) => "valid_for_supported_asset_ranges",
-                                    Err(error) => error,
+                                content = if let Some(error) = asset_error {
+                                    error
+                                } else if let Err(error) = &bmff {
+                                    *error
+                                } else {
+                                    match binding(
+                                        &mut BindingContext {
+                                            input: options.external_asset.unwrap_or(input),
+                                            packet,
+                                            carrier: &carrier,
+                                            run: &mut result.run,
+                                            limits,
+                                            external: options.external_asset.is_some(),
+                                            bmff: bmff.as_deref().unwrap_or(&[]),
+                                            started,
+                                        },
+                                        &boxes,
+                                        &verified,
+                                        &claim,
+                                    ) {
+                                        Ok(()) => "valid_for_supported_asset_ranges",
+                                        Err(error) => error,
+                                    }
                                 };
                             }
                         }
@@ -750,16 +1130,43 @@ pub fn verify_c2pa(input: &BoundedInput, result: &mut ExtractionResult, limits: 
                 }
             }
         }
+        local_states.insert(
+            manifest.id,
+            signature == "valid_for_claim_bytes"
+                && assertions == "valid_referenced_assertion_hashes"
+                && provenance == "valid_supported_local_manifest_links",
+        );
         let stream = format!("c2pa.store0.box{}", manifest.id);
-        let mut values=vec![("manifest_label",manifest.label.to_owned()),("manifest_box",stream.clone()),("active",if Some(manifest.id)==active {"true"}else{"false"}.into()),("signature_integrity",signature.into()),("assertion_integrity",assertions.into()),("content_binding",content.into()),("certificate_trust","unknown_no_C2PA_trust_policy".into()),("validation_scope","COSE_claim_signature_and_referenced_assertion_hashes_and_simple_data_hash; full_C2PA_profile_certificates_timestamps_ingredients_and_content_truth_not_verified".into())];
+        let mut values=vec![("manifest_label",manifest.label.to_owned()),("manifest_box",stream.clone()),("active",if Some(manifest.id)==active {"true"}else{"false"}.into()),("signature_integrity",signature.into()),("assertion_integrity",assertions.into()),("content_binding",content.into()),("ingredient_integrity",ingredients.into()),("provenance_integrity",provenance.into()),("certificate_profile","unverified_full_C2PA_certificate_profile".into()),("certificate_revocation","unverified_offline_no_revocation_assessment".into()),("timestamp_integrity","unverified_no_trusted_timestamp_assessment".into()),("asset_source",if options.external_asset.is_some() {"explicit_user_selected_asset"} else if carrier.is_empty() {"no_associated_asset"} else {"embedded_carrier_asset"}.into()),("validation_scope","COSE_claim_bytes; referenced_assertion_hashes; data_hash_exact_carrier_exclusions_or_explicit_external_asset; BMFF_v2_v3_non_Merkle_mandatory_exclusions_and_root_offsets; local_backward_ingredient_manifest_and_signature_reference_hashes; explicit_anchor_X509_chain_and_evaluation_time_only; full_C2PA_profile_revocation_timestamps_external_resources_actions_and_content_truth_not_verified".into())];
+        if let Some(policy) = options.trust {
+            values.push(("trust_policy_id", policy.id.chars().take(256).collect()));
+            values.push((
+                "trust_evaluation_time_unix",
+                policy.evaluation_time_unix.to_string(),
+            ));
+        }
         if let Some(extra) = extra {
+            let trust = certificate_trust(&extra.chain, options.trust);
+            values.push(("certificate_trust", trust.trust));
+            values.push(("certificate_validity", trust.validity.into()));
+            values.push(("certificate_trust_reason", trust.reason));
             values.push(("signature_algorithm", extra.algorithm));
             values.push(("signer_certificate_sha256", extra.certificate));
+        } else {
+            values.push(("certificate_trust", "unverified_claim_signature".into()));
+            values.push(("certificate_validity", "unverified_claim_signature".into()));
         }
         for (key, value) in values {
-            if result.run.observations >= limits.max_observations {
+            let bytes = value.len() as u64;
+            if result.run.observations >= limits.max_observations
+                || bytes
+                    > limits
+                        .max_decoded_bytes
+                        .saturating_sub(result.run.decoded_bytes)
+            {
                 break;
             }
+            result.run.decoded_bytes += bytes;
             added.push(observed(&namespace, key, &value, &stream));
             result.run.observations += 1;
         }
@@ -779,6 +1186,154 @@ mod tests {
         sign::Signer,
         x509::X509NameBuilder,
     };
+    fn expanded() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../../conformance/corpus/native-c2pa-expanded.json"
+        ))
+        .unwrap()
+    }
+    fn decode_fixture(value: &serde_json::Value) -> Vec<u8> {
+        base64::engine::general_purpose::STANDARD
+            .decode(value.as_str().unwrap())
+            .unwrap()
+    }
+    fn assess_expanded(
+        case: &serde_json::Value,
+        policy: Option<&C2paTrustPolicy>,
+    ) -> BTreeMap<String, String> {
+        let input = BoundedInput::from_bytes(
+            decode_fixture(&case["base64"]),
+            crate::InputLimits::default(),
+        )
+        .unwrap();
+        let associated = case.get("external_asset_case").map(|name| {
+            expanded()["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|case| case["name"] == *name)
+                .unwrap()["base64"]
+                .clone()
+        });
+        let asset = case
+            .get("external_asset_base64")
+            .or(associated.as_ref())
+            .map(|value| {
+                BoundedInput::from_bytes(decode_fixture(value), crate::InputLimits::default())
+                    .unwrap()
+            });
+        let result =
+            inspect_c2pa_association(&input, asset.as_ref(), policy, ParserLimits::default())
+                .unwrap();
+        assert!(
+            result.error.is_none(),
+            "{}: {:?}",
+            case["name"],
+            result.error
+        );
+        result
+            .observations
+            .iter()
+            .filter(|o| o.namespace.starts_with("c2pa.verification."))
+            .filter_map(|o| text(&o.value).map(|value| (o.key.clone(), value.to_owned())))
+            .collect()
+    }
+    #[test]
+    fn explicit_external_bmff_and_local_ingredient_regressions() {
+        for case in expanded()["cases"].as_array().unwrap() {
+            let Some(expected) = case.get("expected_assessment") else {
+                continue;
+            };
+            let policy = case
+                .get("policy")
+                .map(|value| serde_json::from_value::<C2paTrustPolicy>(value.clone()).unwrap());
+            let actual = assess_expanded(case, policy.as_ref());
+            for (key, value) in expected.as_object().unwrap() {
+                assert_eq!(
+                    actual.get(key).map(String::as_str),
+                    value.as_str(),
+                    "{} {key}",
+                    case["name"]
+                );
+            }
+        }
+    }
+    #[test]
+    fn explicit_anchors_time_and_anchor_mutation_are_separate_from_signature_integrity() {
+        let corpus = expanded();
+        let case = &corpus["cases"][0];
+        let mut policy: C2paTrustPolicy = serde_json::from_value(case["policy"].clone()).unwrap();
+        let valid = assess_expanded(case, Some(&policy));
+        assert_eq!(
+            valid["certificate_trust"],
+            "chain_valid_for_explicit_anchors_at_evaluation_time"
+        );
+        assert_eq!(
+            valid["certificate_validity"],
+            "valid_at_explicit_evaluation_time"
+        );
+        assert!(valid["certificate_profile"].starts_with("unverified"));
+        assert!(valid["certificate_revocation"].starts_with("unverified"));
+        policy.evaluation_time_unix = 2_300_000_000;
+        let expired = assess_expanded(case, Some(&policy));
+        assert_eq!(expired["signature_integrity"], "valid_for_claim_bytes");
+        assert_eq!(
+            expired["certificate_validity"],
+            "outside_certificate_validity_at_evaluation_time"
+        );
+        policy.evaluation_time_unix = 1_800_000_000;
+        let last = policy.anchors_der[0].len() - 1;
+        policy.anchors_der[0][last] ^= 1;
+        let damaged = assess_expanded(case, Some(&policy));
+        assert_eq!(damaged["signature_integrity"], "valid_for_claim_bytes");
+        assert_ne!(
+            damaged["certificate_trust"],
+            "chain_valid_for_explicit_anchors_at_evaluation_time"
+        );
+        let unrelated = cose(
+            b"claim",
+            &signed_cose(-8, &PKey::generate_ed25519().unwrap()),
+        )
+        .unwrap();
+        policy.anchors_der = vec![unrelated.chain[0].to_der().unwrap()];
+        let untrusted = assess_expanded(case, Some(&policy));
+        assert_eq!(untrusted["signature_integrity"], "valid_for_claim_bytes");
+        assert_eq!(
+            untrusted["certificate_trust"],
+            "untrusted_for_explicit_anchors_at_evaluation_time"
+        );
+        policy.anchors_der = vec![vec![0; 32]];
+        assert_eq!(
+            assess_expanded(case, Some(&policy))["certificate_trust"],
+            "malformed_trust_anchor"
+        );
+        let absent = assess_expanded(case, None);
+        assert_eq!(absent["certificate_trust"], "unknown_no_C2PA_trust_policy");
+    }
+    #[test]
+    fn official_bmff_legacy_certificate_label_and_safe_scope_are_preserved() {
+        let corpus = expanded();
+        let case = corpus["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == "c2pa-official-video1.mp4")
+            .unwrap();
+        let report = assess_expanded(case, None);
+        assert_eq!(report["signature_integrity"], "valid_for_claim_bytes");
+        assert_eq!(
+            report["assertion_integrity"],
+            "valid_referenced_assertion_hashes"
+        );
+        assert_eq!(
+            report["ingredient_integrity"],
+            "valid_supported_local_ingredient_reference_hashes"
+        );
+        assert_eq!(
+            report["content_binding"],
+            "unsupported_bmff_exclusion_policy"
+        );
+    }
     fn signed_cose(algorithm: i64, key: &PKey<Private>) -> Vec<u8> {
         let mut name = X509NameBuilder::new().unwrap();
         name.append_entry_by_text("CN", "Synthetic COSE test")

@@ -41,6 +41,10 @@ pub struct C2paEvidence {
     pub content_binding: String,
     pub certificate_trust: String,
     pub assertion_integrity: String,
+    #[serde(default)]
+    pub ingredient_integrity: String,
+    #[serde(default)]
+    pub provenance_integrity: String,
     pub verifications: Vec<C2paVerification>,
 }
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -51,6 +55,26 @@ pub struct C2paVerification {
     pub assertion_integrity: String,
     pub content_binding: String,
     pub certificate_trust: String,
+    #[serde(default)]
+    pub ingredient_integrity: String,
+    #[serde(default)]
+    pub provenance_integrity: String,
+    #[serde(default)]
+    pub certificate_validity: String,
+    #[serde(default)]
+    pub certificate_profile: String,
+    #[serde(default)]
+    pub certificate_revocation: String,
+    #[serde(default)]
+    pub timestamp_integrity: String,
+    #[serde(default)]
+    pub certificate_trust_reason: String,
+    #[serde(default)]
+    pub trust_policy_id: Option<String>,
+    #[serde(default)]
+    pub trust_evaluation_time_unix: Option<i64>,
+    #[serde(default)]
+    pub asset_source: String,
     pub algorithm: Option<String>,
     pub certificate_sha256: Option<String>,
     pub scope: String,
@@ -271,10 +295,22 @@ pub fn extract(
                 signature_integrity: read("signature_integrity").unwrap_or("unverified").into(),
                 assertion_integrity: read("assertion_integrity").unwrap_or("unverified").into(),
                 content_binding: read("content_binding").unwrap_or("unverified").into(),
-                certificate_trust: read("certificate_trust")
-                    .filter(|v| v.starts_with("unknown"))
-                    .unwrap_or("unknown")
+                certificate_trust: read("certificate_trust").unwrap_or("unknown").into(),
+                ingredient_integrity: read("ingredient_integrity").unwrap_or("unverified").into(),
+                provenance_integrity: read("provenance_integrity").unwrap_or("unverified").into(),
+                certificate_validity: read("certificate_validity").unwrap_or("unverified").into(),
+                certificate_profile: read("certificate_profile").unwrap_or("unverified").into(),
+                certificate_revocation: read("certificate_revocation")
+                    .unwrap_or("unverified")
                     .into(),
+                timestamp_integrity: read("timestamp_integrity").unwrap_or("unverified").into(),
+                certificate_trust_reason: read("certificate_trust_reason")
+                    .unwrap_or("unverified")
+                    .into(),
+                trust_policy_id: read("trust_policy_id").map(str::to_owned),
+                trust_evaluation_time_unix: read("trust_evaluation_time_unix")
+                    .and_then(|v| v.parse().ok()),
+                asset_source: read("asset_source").unwrap_or("unverified").into(),
                 algorithm: read("signature_algorithm").map(str::to_owned),
                 certificate_sha256: read("signer_certificate_sha256").map(str::to_owned),
                 scope: read("validation_scope")
@@ -300,6 +336,12 @@ pub fn extract(
                 .into(),
             assertion_integrity: selected
                 .map_or("unverified", |v| v.assertion_integrity.as_str())
+                .into(),
+            ingredient_integrity: selected
+                .map_or("unverified", |v| v.ingredient_integrity.as_str())
+                .into(),
+            provenance_integrity: selected
+                .map_or("unverified", |v| v.provenance_integrity.as_str())
                 .into(),
             verifications,
         });

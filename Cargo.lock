@@ -2045,6 +2045,7 @@ dependencies = [
  "metaxtract-core",
  "metaxtract-schema",
  "metaxtract-storage",
+ "openssl",
  "serde",
  "serde_json",
  "sha2",

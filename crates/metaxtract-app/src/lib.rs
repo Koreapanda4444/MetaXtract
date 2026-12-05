@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod c2pa;
 pub mod monitor;
 pub mod preview;
 pub mod sanitize;
