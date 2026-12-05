@@ -55,7 +55,10 @@ def validate_assets(directory: Path, version: str, revision: str) -> tuple[list[
                     raise ValueError('Dependency notice/lock missing: ' + name)
             if not list((root / 'licenses/native').rglob('*')) or not list((root / 'licenses/rust').rglob('*')):
                 raise ValueError('Dependency license texts missing')
-            if (root / 'licenses/Cargo.lock').read_bytes() != Path('Cargo.lock').read_bytes():
+            packaged_lock = (root / 'licenses/Cargo.lock').read_bytes()
+            # Windows checkouts retain CRLF. Compare pinned TOML data across
+            # platforms, while requiring an exact package/source pair below.
+            if tomllib.loads(packaged_lock.decode()) != tomllib.loads(Path('Cargo.lock').read_text()):
                 raise ValueError('Packaged dependency lock differs from release source')
             with tarfile.open(archive.parent / manifest['source_archive']) as source:
                 with source.extractfile('MetaXtract-sources/application/Cargo.toml') as stream:
@@ -66,7 +69,7 @@ def validate_assets(directory: Path, version: str, revision: str) -> tuple[list[
                     backend = tomllib.loads(stream.read().decode())
                 if backend.get('build', {}).get('rustflags') != ['--cfg', 'curve25519_dalek_backend="serial"']:
                     raise ValueError('Corresponding source lacks the reviewed crypto mitigation')
-                if cargo['workspace']['package']['version'] != version or lock != Path('Cargo.lock').read_bytes():
+                if cargo['workspace']['package']['version'] != version or lock != packaged_lock:
                     raise ValueError('Corresponding application source version/lock differs')
                 with source.extractfile('MetaXtract-sources/provenance.json') as stream:
                     if json.load(stream)['source_dirty']:
@@ -78,7 +81,12 @@ def validate_assets(directory: Path, version: str, revision: str) -> tuple[list[
 
 def verify_remote(tag: str, revision: str, expected: list[Path], directory: Path) -> dict:
     repository = os.environ['GITHUB_REPOSITORY']
-    release = gh('api', f'repos/{repository}/releases/tags/{tag}')
+    # The REST tag endpoint only returns published releases. gh resolves draft
+    # pending tags through GraphQL, then its database ID works for both states.
+    release_id = gh('release', 'view', tag, '--json', 'databaseId')['databaseId']
+    release = gh('api', f'repos/{repository}/releases/{release_id}')
+    if release['tag_name'] != tag:
+        raise ValueError('Remote release version differs')
     remote = {item['name']: item for item in release['assets']}
     if set(remote) != {p.name for p in expected}:
         raise ValueError('Uploaded release asset inventory differs')

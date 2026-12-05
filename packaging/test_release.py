@@ -17,15 +17,20 @@ from verify import digest
 
 
 class ReleaseGate(unittest.TestCase):
-    def fixture(self, directory: Path, *, dirty=False, version='0.3.0', missing_license=False, backend='serial'):
+    def fixture(self, directory: Path, *, dirty=False, version='0.3.0', missing_license=False, backend='serial', crlf=False, changed_lock=False):
         targets = ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-unknown-linux-gnu']
+        lock = Path('Cargo.lock').read_bytes().replace(b'\r\n', b'\n')
+        if crlf:
+            lock = lock.replace(b'\n', b'\r\n')
+        if changed_lock:
+            lock = lock.replace(b'checksum = "', b'checksum = "changed-', 1)
         for target in targets:
             source = directory / f'MetaXtract-sources-0.3.0-{target}.tar.gz'
             provenance = {'git_commit': 'a' * 40, 'source_dirty': dirty, 'native_sources': [], 'distribution_sources': []}
             with tarfile.open(source, 'w:gz') as archive:
                 entries = {'provenance.json': json.dumps(provenance).encode(),
                            'application/Cargo.toml': b'[workspace.package]\nversion="0.3.0"\n',
-                           'application/Cargo.lock': Path('Cargo.lock').read_bytes(),
+                           'application/Cargo.lock': lock,
                            'application/.cargo/config.toml': ('[build]\nrustflags = [\'--cfg\', \'curve25519_dalek_backend="' + backend + '"\']\n').encode()}
                 for name, content in entries.items():
                     item = tarfile.TarInfo('MetaXtract-sources/' + name)
@@ -34,7 +39,7 @@ class ReleaseGate(unittest.TestCase):
             app = directory / target / 'MetaXtract'
             app.mkdir(parents=True)
             entries = {'bin/metaxtract': b'runtime fixture', 'licenses/native/notice.txt': b'native notice',
-                       'licenses/rust/notice.txt': b'Rust notice', 'licenses/Cargo.lock': Path('Cargo.lock').read_bytes(),
+                       'licenses/rust/notice.txt': b'Rust notice', 'licenses/Cargo.lock': lock,
                        'licenses/third-party.lock.toml': b'locked', 'licenses/dependency-policy.toml': b'policy',
                        'licenses/rust-dependencies.json': b'[]'}
             if missing_license:
@@ -87,6 +92,17 @@ class ReleaseGate(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     release.validate_assets(root, '0.3.0', 'a' * 40)
 
+    def test_cross_platform_line_endings_preserve_lock_verification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, crlf=True)
+            self.assertEqual(len(release.validate_assets(root, '0.3.0', 'a' * 40)[0]), 13)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root, crlf=True, changed_lock=True)
+            with self.assertRaisesRegex(ValueError, 'dependency lock differs'):
+                release.validate_assets(root, '0.3.0', 'a' * 40)
+
     def test_optional_credentials_and_redacted_failure(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(signing, 'checked') as command:
             self.assertEqual(signing.windows([Path('app.exe')]), 'unsigned')
@@ -97,6 +113,36 @@ class ReleaseGate(unittest.TestCase):
             with self.assertRaises(ValueError) as error:
                 signing.checked(['tool', 'credential-private-value'], 'Signing')
             self.assertNotIn('credential-private-value', str(error.exception))
+
+    def test_draft_lookup_by_id_and_download_integrity(self):
+        for corrupted in (False, True):
+            with self.subTest(corrupted=corrupted), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                payload = root / 'MetaXtract-0.3.0-fixture.zip'
+                payload.write_bytes(b'verified distribution')
+                metadata = {'tag_name': 'v0.3.0', 'draft': True, 'assets': [
+                    {'name': payload.name, 'state': 'uploaded', 'size': payload.stat().st_size,
+                     'digest': 'sha256:' + digest(payload)}]}
+
+                def response(*args):
+                    responses = {
+                        ('release', 'view', 'v0.3.0', '--json', 'databaseId'): {'databaseId': 42},
+                        ('api', 'repos/fixture/repo/releases/42'): metadata,
+                        ('api', 'repos/fixture/repo/git/ref/tags/v0.3.0'): {'object': {'type': 'commit', 'sha': 'a' * 40}},
+                    }
+                    self.assertIn(args, responses, 'A draft must not use the published-only tag endpoint')
+                    return responses[args]
+
+                def download(command, **_):
+                    self.assertEqual(command[:4], ['gh', 'release', 'download', 'v0.3.0'])
+                    (Path(command[-1]) / payload.name).write_bytes(b'corrupt' if corrupted else payload.read_bytes())
+
+                with patch.dict(os.environ, {'GITHUB_REPOSITORY': 'fixture/repo'}), patch.object(release, 'gh', side_effect=response), patch.object(release.subprocess, 'run', side_effect=download):
+                    if corrupted:
+                        with self.assertRaisesRegex(ValueError, 'Downloaded release checksum'):
+                            release.verify_remote('v0.3.0', 'a' * 40, [payload], root)
+                    else:
+                        self.assertTrue(release.verify_remote('v0.3.0', 'a' * 40, [payload], root)['draft'])
 
 
 if __name__ == '__main__':

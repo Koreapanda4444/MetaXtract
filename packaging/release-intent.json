@@ -1,8 +1,6 @@
 {
   "version": "0.3.0",
-  "state": "prepare",
-  "previous_phase_commit": "a628ac237101d4988a3ac8d968698127da02334e",
-  "publication": "Only the exact publish commit after complete CI can publish.",
-  "superseded_preparation": "ad715fb98fe83764227c549808451707f8633562",
-  "reason": "Dependency security updates require complete fresh CI before publication."
+  "state": "publish",
+  "validated_commit": "2ca9efa5406309887bbc2bca9c5342c83044f615",
+  "validated_run": 47539157220
 }
