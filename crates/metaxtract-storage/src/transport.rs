@@ -237,10 +237,10 @@ fn inventory_impl(
                 return Err(invalid("case member exceeds declared size"));
             }
             hash.update(&buffer[..n]);
-            if let Some((expected, writer)) = sink.as_mut() {
-                if name == *expected {
-                    writer.write_all(&buffer[..n])?;
-                }
+            if let Some((expected, writer)) = sink.as_mut()
+                && name == *expected
+            {
+                writer.write_all(&buffer[..n])?;
             }
         }
         if size != member.size() {

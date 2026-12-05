@@ -8,21 +8,19 @@ use metaxtract_schema::{
 };
 
 pub fn original_identity_bytes(identity: &str) -> Vec<u8> {
-    if let Some(hex) = identity.strip_prefix("~raw-bytes:") {
-        if hex.len() % 2 == 0 {
-            if let Some(bytes) = hex
-                .as_bytes()
-                .chunks_exact(2)
-                .map(|pair| {
-                    let high = char::from(pair[0]).to_digit(16)?;
-                    let low = char::from(pair[1]).to_digit(16)?;
-                    Some((high * 16 + low) as u8)
-                })
-                .collect::<Option<Vec<_>>>()
-            {
-                return bytes;
-            }
-        }
+    if let Some(hex) = identity.strip_prefix("~raw-bytes:")
+        && hex.len() % 2 == 0
+        && let Some(bytes) = hex
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| {
+                let high = char::from(pair[0]).to_digit(16)?;
+                let low = char::from(pair[1]).to_digit(16)?;
+                Some((high * 16 + low) as u8)
+            })
+            .collect::<Option<Vec<_>>>()
+    {
+        return bytes;
     }
     identity.as_bytes().to_vec()
 }

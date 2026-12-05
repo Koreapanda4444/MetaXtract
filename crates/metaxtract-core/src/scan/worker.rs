@@ -476,21 +476,21 @@ fn extract_request(
         return Err(invalid("worker snapshot changed during extraction"));
     }
     let mut records = result.records;
-    if !bound_records(&mut records, request.options.max_result_bytes) {
-        if let Some(root) = records.first_mut() {
-            root.status = ExtractionStatus::Partial;
-            root.diagnostics.push(Diagnostic {
-                code: "worker.result_budget".into(),
-                severity: DiagnosticSeverity::Warning,
-                stage: DiagnosticStage::ResourceLimit,
-                message: "Retained metadata limit reached; the records are partial".into(),
-                parser: None,
-                source: root.source.path.clone(),
-                source_range: None,
-                related_observations: Vec::new(),
-                recoverable: true,
-            });
-        }
+    if !bound_records(&mut records, request.options.max_result_bytes)
+        && let Some(root) = records.first_mut()
+    {
+        root.status = ExtractionStatus::Partial;
+        root.diagnostics.push(Diagnostic {
+            code: "worker.result_budget".into(),
+            severity: DiagnosticSeverity::Warning,
+            stage: DiagnosticStage::ResourceLimit,
+            message: "Retained metadata limit reached; the records are partial".into(),
+            parser: None,
+            source: root.source.path.clone(),
+            source_range: None,
+            related_observations: Vec::new(),
+            recoverable: true,
+        });
     }
     if let Some(root) = records.first_mut() {
         root.source.identity = request.task.stamp.identity();

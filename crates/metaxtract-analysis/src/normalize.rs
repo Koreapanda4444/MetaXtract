@@ -78,20 +78,19 @@ fn gps_namespace(namespace: &str) -> bool {
             .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
 }
 pub(crate) fn field(o: &MetadataObservation) -> String {
-    if gps_namespace(&o.tag.namespace) {
-        if let TagCode::Numeric(code) = o.tag.code {
-            if let Some(name) = match code {
-                1 => Some("latitude_ref"),
-                2 => Some("latitude"),
-                3 => Some("longitude_ref"),
-                4 => Some("longitude"),
-                5 => Some("altitude_ref"),
-                6 => Some("altitude"),
-                _ => None,
-            } {
-                return name.into();
-            }
+    if gps_namespace(&o.tag.namespace)
+        && let TagCode::Numeric(code) = o.tag.code
+        && let Some(name) = match code {
+            1 => Some("latitude_ref"),
+            2 => Some("latitude"),
+            3 => Some("longitude_ref"),
+            4 => Some("longitude"),
+            5 => Some("altitude_ref"),
+            6 => Some("altitude"),
+            _ => None,
         }
+    {
+        return name.into();
     }
     let name = o
         .tag

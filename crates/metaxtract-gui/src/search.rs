@@ -334,10 +334,10 @@ impl Desktop {
                 });
             });
         }
-        if let Some(query) = load {
-            if let Err(e) = self.load_filter(query) {
-                self.status = e.to_string();
-            }
+        if let Some(query) = load
+            && let Err(e) = self.load_filter(query)
+        {
+            self.status = e.to_string();
         }
         for filter in &self.search.filters {
             if matches!(filter.query, FilterQuery::Legacy { .. }) {
@@ -405,55 +405,51 @@ impl Desktop {
                 crate::components::button(crate::i18n::tr("Compare")),
             )
             .clicked()
+            && let Some(case) = self.case.clone()
         {
-            if let Some(case) = self.case.clone() {
-                let before = self.search.before.clone();
-                let after = self.search.after.clone();
-                let query = match self.search_query() {
-                    Ok(q) => q,
-                    Err(e) => {
-                        self.report_error(e);
-                        return;
+            let before = self.search.before.clone();
+            let after = self.search.after.clone();
+            let query = match self.search_query() {
+                Ok(q) => q,
+                Err(e) => {
+                    self.report_error(e);
+                    return;
+                }
+            };
+            let text = serde_json::to_string(&query).unwrap_or_default();
+            let scope = (before.clone(), after.clone(), text.clone());
+            self.task(
+                ui.ctx(),
+                crate::i18n::tr("Comparing scans"),
+                move || {
+                    let revision = case.info()?.revision;
+                    if case.scan_info(&before)?.is_none() || case.scan_info(&after)?.is_none() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "unknown comparison scan",
+                        ));
                     }
-                };
-                let text = serde_json::to_string(&query).unwrap_or_default();
-                let scope = (before.clone(), after.clone(), text.clone());
-                self.task(
-                    ui.ctx(),
-                    crate::i18n::tr("Comparing scans"),
-                    move || {
-                        let revision = case.info()?.revision;
-                        if case.scan_info(&before)?.is_none() || case.scan_info(&after)?.is_none() {
-                            return Err(io::Error::new(
-                                io::ErrorKind::InvalidInput,
-                                "unknown comparison scan",
-                            ));
-                        }
-                        let mut before_query = query.clone();
-                        before_query.records.scan_id = before.clone();
-                        let mut after_query = query;
-                        after_query.records.scan_id = after.clone();
-                        let before = app::collect(&case, &before_query)?;
-                        let after = app::collect(&case, &after_query)?;
-                        let diff = app::analysis::diff::compare_scans(
-                            &before,
-                            &after,
-                            Default::default(),
-                        )?;
-                        if case.info()?.revision != revision {
-                            return Err(io::Error::other("case changed during comparison; retry"));
-                        }
-                        Ok((diff, revision))
-                    },
-                    move |app, (diff, revision)| {
-                        app.search.comparison = Some(diff);
-                        app.search.comparison_revision = revision;
-                        app.search.comparison_scope = scope;
-                        app.search.selected_record = None;
-                        app.search.selected_field = None;
-                    },
-                );
-            }
+                    let mut before_query = query.clone();
+                    before_query.records.scan_id = before.clone();
+                    let mut after_query = query;
+                    after_query.records.scan_id = after.clone();
+                    let before = app::collect(&case, &before_query)?;
+                    let after = app::collect(&case, &after_query)?;
+                    let diff =
+                        app::analysis::diff::compare_scans(&before, &after, Default::default())?;
+                    if case.info()?.revision != revision {
+                        return Err(io::Error::other("case changed during comparison; retry"));
+                    }
+                    Ok((diff, revision))
+                },
+                move |app, (diff, revision)| {
+                    app.search.comparison = Some(diff);
+                    app.search.comparison_revision = revision;
+                    app.search.comparison_scope = scope;
+                    app.search.selected_record = None;
+                    app.search.selected_field = None;
+                },
+            );
         }
         if self.scan.running() {
             ui.label(crate::i18n::tr(

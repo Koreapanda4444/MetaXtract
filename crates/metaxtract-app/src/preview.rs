@@ -109,18 +109,16 @@ pub fn load(record: &ExtractionRecord, path: &Path) -> io::Result<Preview> {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if mime.starts_with("text/")
+    if (mime.starts_with("text/")
         || [
             "txt", "md", "log", "json", "xml", "csv", "yaml", "yml", "toml", "ini", "py", "sh",
             "rs", "cpp",
         ]
-        .contains(&extension.as_str())
+        .contains(&extension.as_str()))
+        && let Ok(s) = std::str::from_utf8(&bytes)
+        && !s.contains('\0')
     {
-        if let Ok(s) = std::str::from_utf8(&bytes) {
-            if !s.contains('\0') {
-                push(&mut preview.text, s);
-            }
-        }
+        push(&mut preview.text, s);
     }
     let directory = tempfile::tempdir()?;
     let mut filename = std::ffi::OsString::from("evidence");
@@ -188,31 +186,29 @@ pub fn load(record: &ExtractionRecord, path: &Path) -> io::Result<Preview> {
                 let height = find("preview_height")
                     .and_then(|p| number(raw(p)))
                     .unwrap_or(0);
-                if let RawValue::Bytes(rgb) = raw(o) {
-                    if width > 0
-                        && height > 0
-                        && width <= 4096
-                        && height <= 4096
-                        && width.checked_mul(height).and_then(|n| n.checked_mul(3))
-                            == Some(rgb.len())
-                        && rgb.len() <= 8 * 1024 * 1024
-                        && find("preview_format").and_then(|p| text(raw(p))) == Some("RGB24")
-                    {
-                        preview.width = width;
-                        preview.height = height;
-                        preview.rgb = rgb.clone();
-                    }
+                if let RawValue::Bytes(rgb) = raw(o)
+                    && width > 0
+                    && height > 0
+                    && width <= 4096
+                    && height <= 4096
+                    && width.checked_mul(height).and_then(|n| n.checked_mul(3)) == Some(rgb.len())
+                    && rgb.len() <= 8 * 1024 * 1024
+                    && find("preview_format").and_then(|p| text(raw(p))) == Some("RGB24")
+                {
+                    preview.width = width;
+                    preview.height = height;
+                    preview.rgb = rgb.clone();
                 }
             }
-            if name(o) == "preview_text" {
-                if let Some(s) = text(raw(o)) {
-                    push(&mut preview.text, s);
-                }
+            if name(o) == "preview_text"
+                && let Some(s) = text(raw(o))
+            {
+                push(&mut preview.text, s);
             }
-            if name(o) == "preview_note" {
-                if let Some(s) = text(raw(o)) {
-                    preview.notices.push(s.to_owned());
-                }
+            if name(o) == "preview_note"
+                && let Some(s) = text(raw(o))
+            {
+                preview.notices.push(s.to_owned());
             }
             if name(o).starts_with("sample_")
                 || name(o).starts_with("frame_")

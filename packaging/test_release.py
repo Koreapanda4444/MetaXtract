@@ -17,7 +17,7 @@ from verify import digest
 
 
 class ReleaseGate(unittest.TestCase):
-    def fixture(self, directory: Path, *, dirty=False, version='0.3.0', missing_license=False):
+    def fixture(self, directory: Path, *, dirty=False, version='0.3.0', missing_license=False, backend='serial'):
         targets = ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-unknown-linux-gnu']
         for target in targets:
             source = directory / f'MetaXtract-sources-0.3.0-{target}.tar.gz'
@@ -25,7 +25,8 @@ class ReleaseGate(unittest.TestCase):
             with tarfile.open(source, 'w:gz') as archive:
                 entries = {'provenance.json': json.dumps(provenance).encode(),
                            'application/Cargo.toml': b'[workspace.package]\nversion="0.3.0"\n',
-                           'application/Cargo.lock': Path('Cargo.lock').read_bytes()}
+                           'application/Cargo.lock': Path('Cargo.lock').read_bytes(),
+                           'application/.cargo/config.toml': ('[build]\nrustflags = [\'--cfg\', \'curve25519_dalek_backend="' + backend + '"\']\n').encode()}
                 for name, content in entries.items():
                     item = tarfile.TarInfo('MetaXtract-sources/' + name)
                     item.size = len(content)
@@ -79,7 +80,7 @@ class ReleaseGate(unittest.TestCase):
                 release.validate_assets(root, '0.3.0', 'a' * 40)
 
     def test_dirty_source_version_and_missing_notices_are_refused(self):
-        for options in ({'dirty': True}, {'version': '0.2.0'}, {'missing_license': True}):
+        for options in ({'dirty': True}, {'version': '0.2.0'}, {'missing_license': True}, {'backend': 'avx512'}):
             with self.subTest(options=options), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 self.fixture(root, **options)

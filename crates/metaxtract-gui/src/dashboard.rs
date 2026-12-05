@@ -103,16 +103,17 @@ impl Desktop {
                 crate::inspectors::json_view(ui, &report.coverage)
             });
         }
-        if (mime.is_some() || status.is_some()) && !self.busy {
-            if let Ok(mut q) = self.active_query(false) {
-                if let Some(m) = mime {
-                    q.records.mime = Some(m);
-                }
-                if let Some(s) = status {
-                    q.records.status = Some(s);
-                }
-                self.apply_search(q);
+        if (mime.is_some() || status.is_some())
+            && !self.busy
+            && let Ok(mut q) = self.active_query(false)
+        {
+            if let Some(m) = mime {
+                q.records.mime = Some(m);
             }
+            if let Some(s) = status {
+                q.records.status = Some(s);
+            }
+            self.apply_search(q);
         }
     }
 }

@@ -64,10 +64,10 @@ impl ScanStore {
             if root.original.to_path()? == path {
                 return Err(invalid("scan output overlaps the selected evidence"));
             }
-            if let Some(relative) = root.relative_to_root(&path) {
-                if !options.walk.excluded.contains(&relative) {
-                    options.walk.excluded.push(relative);
-                }
+            if let Some(relative) = root.relative_to_root(&path)
+                && !options.walk.excluded.contains(&relative)
+            {
+                options.walk.excluded.push(relative);
             }
         }
         options.validate()?;

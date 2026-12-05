@@ -350,15 +350,14 @@ fn read_records(
             if expected != digest {
                 return Err(invalid("manifest record hash differs"));
             }
-            if let Some(original) = originals.get(record.source.path.root_path().as_str()) {
-                if original.get("sha256").and_then(Value::as_str) != Some(digest.as_str())
+            if let Some(original) = originals.get(record.source.path.root_path().as_str())
+                && (original.get("sha256").and_then(Value::as_str) != Some(digest.as_str())
                     || original.get("size_bytes").and_then(Value::as_u64)
-                        != Some(record.source.identity.size_bytes)
-                {
-                    return Err(invalid(
-                        "original evidence declaration differs from scan record",
-                    ));
-                }
+                        != Some(record.source.identity.size_bytes))
+            {
+                return Err(invalid(
+                    "original evidence declaration differs from scan record",
+                ));
             }
         }
         hash.update(format!(
@@ -376,16 +375,15 @@ fn read_records(
     if count == 0 {
         hash.update(b"\n");
     }
-    if let Some(manifest) = manifest {
-        if manifest.get("record_count").and_then(Value::as_u64) != Some(count)
+    if let Some(manifest) = manifest
+        && (manifest.get("record_count").and_then(Value::as_u64) != Some(count)
             || manifest
                 .get("hashes")
                 .and_then(Value::as_array)
                 .map(Vec::len)
-                != Some(count as usize)
-        {
-            return Err(invalid("manifest record count differs"));
-        }
+                != Some(count as usize))
+    {
+        return Err(invalid("manifest record count differs"));
     }
     Ok((count, hex(&hash.finalize())))
 }

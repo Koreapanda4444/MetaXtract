@@ -21,3 +21,5 @@ Windows x64 설치·포터블 ZIP, macOS ARM64 DMG, Linux x64 AppImage·DEB와 �
 지원 제한: 검사한 호스팅 환경의 Windows x64·macOS ARM64·Linux x64입니다. 다른 아키텍처, 모든 OS·GPU 조합, 사람에 의한 사용성·접근성 평가, 대화형 SmartScreen·Gatekeeper 동작은 미검증입니다. Linux는 기록한 glibc·C++ ABI와 그래픽·글꼴이 필요합니다. 업데이트는 수동 요청이며 자동 설치하지 않습니다. 전체 C2PA 규격 적합성·내용의 진실·인증서 신원/폐기·신뢰 타임스탬프는 문서의 검증 범위 밖입니다. 정화는 선택한 메타데이터 밖의 표시·중첩 내용을 제거하지 않으며 감시는 중단 없는 이벤트 수집을 보증하지 않습니다.
 
 자격 정보가 없으면 Windows는 미서명, macOS는 임시 서명·미공증입니다. 실제 플랫폼별 상태는 아래와 체크섬이 있는 서명 보고서에 기록합니다. 이 제한만으로 배포를 막지 않습니다.
+
+Dependency security fixes and remaining transitive maintenance notices / 의존성 보안 수정·전이 의존성 유지보수 경고: [review / 검토](security-review.md). The release CI retains the full dependency-audit report. / 릴리스 CI에 전체 검사 보고서를 보존합니다.

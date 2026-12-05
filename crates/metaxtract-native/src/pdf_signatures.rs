@@ -249,16 +249,14 @@ pub fn verify_pdf_signatures_with_policy(
         };
         let mut certificate_fields = Vec::new();
         let mut certificate_trust = "unknown_not_evaluated";
-        if status == "valid_for_signed_revision" {
-            if let Some(RawValue::Bytes(padded)) =
+        if status == "valid_for_signed_revision"
+            && let Some(RawValue::Bytes(padded)) =
                 fields.get("signature_contents").map(|o| &o.value)
-            {
-                if let Some(der) = detached_der(padded) {
-                    let evaluation = crate::pdf_certificates::assess_certificates(der, policy);
-                    certificate_trust = evaluation.status;
-                    certificate_fields = evaluation.fields;
-                }
-            }
+            && let Some(der) = detached_der(padded)
+        {
+            let evaluation = crate::pdf_certificates::assess_certificates(der, policy);
+            certificate_trust = evaluation.status;
+            certificate_fields = evaluation.fields;
         }
         for (key, value) in [
             ("cms_integrity", status),

@@ -56,10 +56,10 @@ fn observed<'a>(record: &'a ExtractionRecord, key: &str) -> Option<&'a RawValue>
         .map(|o| o.interpreted_value.as_ref().unwrap_or(&o.raw_value))
 }
 fn text(record: &ExtractionRecord, key: &str) -> io::Result<String> {
-    if let Some(RawValue::Text(value)) = observed(record, key) {
-        if value.lossless {
-            return Ok(value.text.clone());
-        }
+    if let Some(RawValue::Text(value)) = observed(record, key)
+        && value.lossless
+    {
+        return Ok(value.text.clone());
     }
     Err(invalid(
         "sanitized copy response lacks required text evidence",
@@ -109,10 +109,10 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
     }
     let mut completed = None;
     let summary = scan_local(root.clone(), options.clone(), control.clone(), |event| {
-        if let ScanEvent::Completed(file) = event {
-            if completed.replace(file).is_some() {
-                return Err(invalid("sanitized copy returned multiple input files"));
-            }
+        if let ScanEvent::Completed(file) = event
+            && completed.replace(file).is_some()
+        {
+            return Err(invalid("sanitized copy returned multiple input files"));
         }
         Ok(())
     })?;
@@ -317,10 +317,10 @@ fn inspect_copy(
 ) -> io::Result<Box<ScannedFile>> {
     let mut completed = None;
     let summary = scan_local(root, options, control, |event| {
-        if let ScanEvent::Completed(file) = event {
-            if completed.replace(file).is_some() {
-                return Err(invalid("copy verification returned multiple files"));
-            }
+        if let ScanEvent::Completed(file) = event
+            && completed.replace(file).is_some()
+        {
+            return Err(invalid("copy verification returned multiple files"));
         }
         Ok(())
     })?;

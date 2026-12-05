@@ -250,21 +250,20 @@ pub fn compare_scans(
         }
     }
     for (key, paths) in old_hashes {
-        if paths.len() == 1 {
-            if let Some(new_paths) = new_hashes.get(&key) {
-                if new_paths.len() == 1 {
-                    let a = removed.remove(&paths[0]).expect("indexed removed path");
-                    let b = added.remove(&new_paths[0]).expect("indexed added path");
-                    out.relocations.push(Relocation {
-                        before: a.source.path.clone(),
-                        after: b.source.path.clone(),
-                        sha256: key.0,
-                    });
-                    let diff = compare_records(a, b, limits)?;
-                    if !diff.fields.is_empty() || !diff.claims.is_empty() {
-                        out.changed.push(diff);
-                    }
-                }
+        if paths.len() == 1
+            && let Some(new_paths) = new_hashes.get(&key)
+            && new_paths.len() == 1
+        {
+            let a = removed.remove(&paths[0]).expect("indexed removed path");
+            let b = added.remove(&new_paths[0]).expect("indexed added path");
+            out.relocations.push(Relocation {
+                before: a.source.path.clone(),
+                after: b.source.path.clone(),
+                sha256: key.0,
+            });
+            let diff = compare_records(a, b, limits)?;
+            if !diff.fields.is_empty() || !diff.claims.is_empty() {
+                out.changed.push(diff);
             }
         }
     }

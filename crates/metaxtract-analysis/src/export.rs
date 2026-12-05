@@ -251,8 +251,11 @@ pub fn verify_original_evidence(
         bytes = bytes
             .checked_add(file.size())
             .ok_or_else(|| invalid("evidence archive size overflow"))?;
-        if !inventory.insert(file.name().to_owned())
-            || file.is_dir()
+        if !inventory.insert(
+            file.name()
+                .map_err(|e| invalid(&e.to_string()))?
+                .into_owned(),
+        ) || file.is_dir()
             || file.compression() != zip::CompressionMethod::Stored
             || file
                 .unix_mode()

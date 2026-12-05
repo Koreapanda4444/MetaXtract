@@ -173,43 +173,38 @@ impl Args {
                 positional = true;
                 continue;
             }
-            if !positional {
-                if let Some(s) = word.to_str().and_then(|s| s.strip_prefix("--")) {
-                    let (name, value) = if let Some((k, v)) = s.split_once('=') {
-                        (k.to_owned(), OsString::from(v))
-                    } else if [
-                        "help",
-                        "json",
-                        "progress",
-                        "pretty",
-                        "password-stdin",
-                        "pdf-password-stdin",
-                        "allow-signature-invalidation",
-                        "include-hidden",
-                        "decode-previews",
-                    ]
-                    .contains(&s)
-                    {
-                        (s.into(), "true".into())
-                    } else {
-                        (
-                            s.into(),
-                            input.next().ok_or_else(|| {
-                                io::Error::new(
-                                    io::ErrorKind::InvalidInput,
-                                    "option requires a value",
-                                )
-                            })?,
-                        )
-                    };
-                    if out.flags.insert(name, value).is_some() {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            "repeated option",
-                        ));
-                    }
-                    continue;
+            if !positional && let Some(s) = word.to_str().and_then(|s| s.strip_prefix("--")) {
+                let (name, value) = if let Some((k, v)) = s.split_once('=') {
+                    (k.to_owned(), OsString::from(v))
+                } else if [
+                    "help",
+                    "json",
+                    "progress",
+                    "pretty",
+                    "password-stdin",
+                    "pdf-password-stdin",
+                    "allow-signature-invalidation",
+                    "include-hidden",
+                    "decode-previews",
+                ]
+                .contains(&s)
+                {
+                    (s.into(), "true".into())
+                } else {
+                    (
+                        s.into(),
+                        input.next().ok_or_else(|| {
+                            io::Error::new(io::ErrorKind::InvalidInput, "option requires a value")
+                        })?,
+                    )
+                };
+                if out.flags.insert(name, value).is_some() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "repeated option",
+                    ));
                 }
+                continue;
             }
             out.words.push(word);
         }

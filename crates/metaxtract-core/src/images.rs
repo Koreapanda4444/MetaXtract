@@ -121,10 +121,10 @@ struct Candidate<'a> {
 }
 
 fn equivalent(first: &NormalizedValue, second: &NormalizedValue) -> bool {
-    if let (NormalizedValue::Timestamp(a), NormalizedValue::Timestamp(b)) = (first, second) {
-        if let (Some(a_time), Some(b_time)) = (a.unix_seconds, b.unix_seconds) {
-            return a_time == b_time && a.nanosecond == b.nanosecond && a.precision == b.precision;
-        }
+    if let (NormalizedValue::Timestamp(a), NormalizedValue::Timestamp(b)) = (first, second)
+        && let (Some(a_time), Some(b_time)) = (a.unix_seconds, b.unix_seconds)
+    {
+        return a_time == b_time && a.nanosecond == b.nanosecond && a.precision == b.precision;
     }
     first == second
 }

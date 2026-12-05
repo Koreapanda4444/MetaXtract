@@ -84,34 +84,33 @@ pub fn classify(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Result
                 false,
             );
         }
-        if let NormalizedValue::GeoPoint(p) = c.value {
-            if !p.is_valid() {
-                add(
-                    "anomaly.invalid_location",
-                    Category::TamperingIndicator,
-                    Severity::Medium,
-                    "Coordinate values are outside their valid range; this alone does not establish tampering.",
-                    c.supporting_observations.clone(),
-                    vec![c.id],
-                    true,
-                );
-            }
+        if let NormalizedValue::GeoPoint(p) = c.value
+            && !p.is_valid()
+        {
+            add(
+                "anomaly.invalid_location",
+                Category::TamperingIndicator,
+                Severity::Medium,
+                "Coordinate values are outside their valid range; this alone does not establish tampering.",
+                c.supporting_observations.clone(),
+                vec![c.id],
+                true,
+            );
         }
-        if let NormalizedValue::Timestamp(t) = &c.value {
-            if t.nanosecond.is_some_and(|v| v >= 1_000_000_000)
+        if let NormalizedValue::Timestamp(t) = &c.value
+            && (t.nanosecond.is_some_and(|v| v >= 1_000_000_000)
                 || t.utc_offset_minutes
-                    .is_some_and(|v| !(-1439..=1439).contains(&v))
-            {
-                add(
-                    "anomaly.invalid_time",
-                    Category::TamperingIndicator,
-                    Severity::Medium,
-                    "Timestamp representation contains invalid precision or offset data.",
-                    c.supporting_observations.clone(),
-                    vec![c.id],
-                    true,
-                );
-            }
+                    .is_some_and(|v| !(-1439..=1439).contains(&v)))
+        {
+            add(
+                "anomaly.invalid_time",
+                Category::TamperingIndicator,
+                Severity::Medium,
+                "Timestamp representation contains invalid precision or offset data.",
+                c.supporting_observations.clone(),
+                vec![c.id],
+                true,
+            );
         }
     }
     let checked = validation::reconcile(record, limits)?;
@@ -193,18 +192,18 @@ pub fn classify(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Result
                 true,
             );
         }
-        if let RawValue::Text(t) = value {
-            if !t.lossless {
-                add(
-                    "coverage.lossy_decoding",
-                    Category::AnalysisGap,
-                    Severity::Low,
-                    "Decoded text is lossy; consult the preserved original bytes.",
-                    vec![o.id],
-                    vec![],
-                    false,
-                );
-            }
+        if let RawValue::Text(t) = value
+            && !t.lossless
+        {
+            add(
+                "coverage.lossy_decoding",
+                Category::AnalysisGap,
+                Severity::Low,
+                "Decoded text is lossy; consult the preserved original bytes.",
+                vec![o.id],
+                vec![],
+                false,
+            );
         }
     }
     let created: Vec<_> = record
@@ -235,26 +234,24 @@ pub fn classify(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Result
             }
             if let (NormalizedValue::Timestamp(a_time), NormalizedValue::Timestamp(b_time)) =
                 (&a.value, &b.value)
-            {
-                if a_time
+                && a_time
                     .unix_seconds
                     .zip(b_time.unix_seconds)
                     .is_some_and(|(a, b)| b.saturating_add(60) < a)
-                {
-                    add(
-                        "anomaly.chronology",
-                        Category::TamperingIndicator,
-                        Severity::Low,
-                        "Modification precedes creation by more than a minute; clock settings and metadata copying are possible explanations.",
-                        a.supporting_observations
-                            .iter()
-                            .chain(&b.supporting_observations)
-                            .copied()
-                            .collect(),
-                        vec![a.id, b.id],
-                        true,
-                    );
-                }
+            {
+                add(
+                    "anomaly.chronology",
+                    Category::TamperingIndicator,
+                    Severity::Low,
+                    "Modification precedes creation by more than a minute; clock settings and metadata copying are possible explanations.",
+                    a.supporting_observations
+                        .iter()
+                        .chain(&b.supporting_observations)
+                        .copied()
+                        .collect(),
+                    vec![a.id, b.id],
+                    true,
+                );
             }
         }
     }

@@ -103,10 +103,10 @@ impl Desktop {
                 self.report_error(e);
             }
         }
-        if let Some(preset) = apply {
-            if let Err(e) = self.apply_preset(preset) {
-                self.report_error(e);
-            }
+        if let Some(preset) = apply
+            && let Err(e) = self.apply_preset(preset)
+        {
+            self.report_error(e);
         }
     }
     fn apply_preset(&mut self, p: Preset) -> std::io::Result<()> {

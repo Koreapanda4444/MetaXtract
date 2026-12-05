@@ -316,10 +316,10 @@ pub fn scan_stream_with_control(
     sink: impl FnMut(ScanEvent) -> io::Result<()>,
 ) -> io::Result<ScanSummary> {
     for path in backend.excluded_paths() {
-        if let Some(relative) = root.relative_to_root(&path) {
-            if !options.walk.excluded.contains(&relative) {
-                options.walk.excluded.push(relative);
-            }
+        if let Some(relative) = root.relative_to_root(&path)
+            && !options.walk.excluded.contains(&relative)
+        {
+            options.walk.excluded.push(relative);
         }
     }
     run_pipeline(
@@ -434,15 +434,15 @@ pub(crate) fn run_pipeline(
                 let _ = tx.send(Envelope::Event(ScanEvent::DiscoveryFinished));
                 Ok(())
             })();
-            if let Err(error) = produce {
-                if producer_control.reason().is_none() {
-                    let _ = tx.send(Envelope::Event(ScanEvent::Notice {
-                        path: None,
-                        code: "scan.discovery".into(),
-                        message: error.to_string(),
-                    }));
-                    producer_control.cancel();
-                }
+            if let Err(error) = produce
+                && producer_control.reason().is_none()
+            {
+                let _ = tx.send(Envelope::Event(ScanEvent::Notice {
+                    path: None,
+                    code: "scan.discovery".into(),
+                    message: error.to_string(),
+                }));
+                producer_control.cancel();
             }
         });
         for _ in 0..options.workers {
@@ -735,18 +735,17 @@ fn dispatch_window(
     window.sort_by_key(|(cost, _, _)| if heavy_first { *cost } else { u64::MAX - *cost });
     while let Some((_, task, file)) = window.pop() {
         control.checkpoint()?;
-        if let Some(task) = journal.schedule(task)? {
-            if events
+        if let Some(task) = journal.schedule(task)?
+            && (events
                 .send(Envelope::Event(ScanEvent::Discovered(task.clone())))
                 .is_err()
-                || !send_job(jobs, (task, Ok(file)), control)
-            {
-                control.checkpoint()?;
-                return Err(io::Error::new(
-                    io::ErrorKind::Interrupted,
-                    "dispatch interrupted",
-                ));
-            }
+                || !send_job(jobs, (task, Ok(file)), control))
+        {
+            control.checkpoint()?;
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "dispatch interrupted",
+            ));
         }
     }
     Ok(())

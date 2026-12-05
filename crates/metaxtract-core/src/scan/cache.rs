@@ -176,20 +176,20 @@ impl ExtractionBackend for CachedExtractor {
             16 * 1024 * 1024,
         )?;
         let key = hex(&Sha256::digest(bytes));
-        if hashes.stable {
-            if let Ok(Some(mut records)) = self.cache.get(&key, max) {
-                for record in &mut records {
-                    rebase(record, &evidence.evidence_path);
-                }
-                if let Some(root) = records.first_mut() {
-                    root.source.identity = evidence.stamp.identity();
-                }
-                context.checkpoint()?;
-                return Ok(ExtractionBatch {
-                    records,
-                    cache_hit: true,
-                });
+        if hashes.stable
+            && let Ok(Some(mut records)) = self.cache.get(&key, max)
+        {
+            for record in &mut records {
+                rebase(record, &evidence.evidence_path);
             }
+            if let Some(root) = records.first_mut() {
+                root.source.identity = evidence.stamp.identity();
+            }
+            context.checkpoint()?;
+            return Ok(ExtractionBatch {
+                records,
+                cache_hit: true,
+            });
         }
         let result = self.inner.extract(evidence, hashes, options, context)?;
         if hashes.stable

@@ -35,10 +35,10 @@ impl Desktop {
         ui.heading(crate::i18n::tr("Metadata changes across scans"));
         ui.label(crate::i18n::tr("Track one evidence path across 2–16 chosen scans. Dates show scan start time, not the time metadata was edited. Missing records do not prove deletion; identical paths alone do not establish file identity."));
         let state = &mut self.analysis.evolution;
-        if state.path.is_empty() {
-            if let Some((_, r)) = &self.records.focused {
-                state.path = r.source.path.to_string();
-            }
+        if state.path.is_empty()
+            && let Some((_, r)) = &self.records.focused
+        {
+            state.path = r.source.path.to_string();
         }
         ui.horizontal(|ui| {
             ui.label(crate::i18n::tr("Evidence path"));

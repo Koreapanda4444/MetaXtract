@@ -92,10 +92,12 @@ impl Desktop {
         {
             self.load_records(ctx, None, 0);
         }
-        if !self.busy && self.temporary_session.is_some() && self.records.focused.is_none() {
-            if let Some(record) = self.records.headers.first() {
-                self.focus_record(ctx, record.id);
-            }
+        if !self.busy
+            && self.temporary_session.is_some()
+            && self.records.focused.is_none()
+            && let Some(record) = self.records.headers.first()
+        {
+            self.focus_record(ctx, record.id);
         }
     }
     fn load_records(&mut self, ctx: &egui::Context, cursor: Option<PageCursor>, direction: i8) {
@@ -140,16 +142,15 @@ impl Desktop {
                 app.records.total = total;
                 app.records.revision = revision;
                 app.records.loaded = Instant::now();
-                if let Some(last) = app.records.pending_edge.take() {
-                    if let Some(id) = if last {
+                if let Some(last) = app.records.pending_edge.take()
+                    && let Some(id) = if last {
                         app.records.headers.last()
                     } else {
                         app.records.headers.first()
                     }
                     .map(|h| h.id)
-                    {
-                        app.focus_record(&context, id);
-                    }
+                {
+                    app.focus_record(&context, id);
                 }
                 if restarted {
                     app.status =
@@ -420,29 +421,27 @@ impl Desktop {
                     crate::components::button(crate::i18n::tr("Replace selected annotations")),
                 )
                 .clicked()
+                && let Some(case) = self.case.clone()
             {
-                if let Some(case) = self.case.clone() {
-                    let ids = self.records.selected.iter().copied().collect::<Vec<_>>();
-                    let note = self.records.note.clone();
-                    let tags = self
-                        .records
-                        .tags
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>();
-                    self.task(
-                        ui.ctx(),
-                        crate::i18n::tr("Saving annotations"),
-                        move || case.annotate_many(&ids, &note, &tags),
-                        |app, n| {
-                            app.records.refresh = true;
-                            app.status =
-                                crate::textf!("Updated {n} annotations", "주석 {n}개 저장");
-                        },
-                    );
-                }
+                let ids = self.records.selected.iter().copied().collect::<Vec<_>>();
+                let note = self.records.note.clone();
+                let tags = self
+                    .records
+                    .tags
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                self.task(
+                    ui.ctx(),
+                    crate::i18n::tr("Saving annotations"),
+                    move || case.annotate_many(&ids, &note, &tags),
+                    |app, n| {
+                        app.records.refresh = true;
+                        app.status = crate::textf!("Updated {n} annotations", "주석 {n}개 저장");
+                    },
+                );
             }
         });
     }
@@ -551,18 +550,16 @@ impl Desktop {
                     });
             });
         });
-        if apply {
-            if let Some(q) = &mut self.records.query {
-                q.records.mime = if self.records.mime_filter.trim().is_empty() {
-                    None
-                } else {
-                    Some(self.records.mime_filter.trim().to_ascii_lowercase())
-                };
-                q.records.status = self.records.status_filter;
-                self.records.refresh = true;
-                self.records.selected.clear();
-                self.records.focused = None;
-            }
+        if apply && let Some(q) = &mut self.records.query {
+            q.records.mime = if self.records.mime_filter.trim().is_empty() {
+                None
+            } else {
+                Some(self.records.mime_filter.trim().to_ascii_lowercase())
+            };
+            q.records.status = self.records.status_filter;
+            self.records.refresh = true;
+            self.records.selected.clear();
+            self.records.focused = None;
         }
     }
     fn step_file(&mut self, ctx: &egui::Context, forward: bool) {

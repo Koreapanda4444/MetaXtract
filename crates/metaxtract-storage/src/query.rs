@@ -129,13 +129,12 @@ impl CaseWorkspace {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(db)?;
-        if let Some(cursor) = cursor {
-            if cursor.case_id != case_id
+        if let Some(cursor) = cursor
+            && (cursor.case_id != case_id
                 || cursor.revision != revision
-                || cursor.query != fingerprint
-            {
-                return Err(invalid("case or query changed; restart pagination"));
-            }
+                || cursor.query != fingerprint)
+        {
+            return Err(invalid("case or query changed; restart pagination"));
         }
         let (mut sql, mut values) = selection(query);
         if let Some(search) = search {

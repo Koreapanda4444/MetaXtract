@@ -110,10 +110,10 @@ fn fuzz(bytes: Vec<u8>, parser: &str, mode: &str) -> Result<(), Box<dyn Error>> 
         tested += 1;
         let result = extract_parser(&input, &capability.id, limits)
             .map_err(|error| format!("{}: {error}", capability.id))?;
-        if let Some(error) = &result.error {
-            if unexpected(error) {
-                return Err(format!("{}: {error}", capability.id).into());
-            }
+        if let Some(error) = &result.error
+            && unexpected(error)
+        {
+            return Err(format!("{}: {error}", capability.id).into());
         }
         let usage = result.run;
         if usage.read_bytes > limits.max_read_bytes
@@ -126,12 +126,11 @@ fn fuzz(bytes: Vec<u8>, parser: &str, mode: &str) -> Result<(), Box<dyn Error>> 
             return Err(format!("{} exceeded a parser budget", capability.id).into());
         }
         for observation in result.observations {
-            if let Some(range) = observation.source_range {
-                if range.end() > bytes.len() as u64
-                    || bytes[range.offset() as usize..range.end() as usize] != observation.encoded
-                {
-                    return Err(format!("{} fabricated source bytes", capability.id).into());
-                }
+            if let Some(range) = observation.source_range
+                && (range.end() > bytes.len() as u64
+                    || bytes[range.offset() as usize..range.end() as usize] != observation.encoded)
+            {
+                return Err(format!("{} fabricated source bytes", capability.id).into());
             }
             if matches!(
                 observation.method,
@@ -275,13 +274,12 @@ fn dispatch(fields: &[&str]) -> Result<(), Box<dyn Error>> {
                 },
             )?;
             for observation in &result.observations {
-                if let Some(range) = observation.source_range {
-                    if range.end() > bytes.len() as u64
+                if let Some(range) = observation.source_range
+                    && (range.end() > bytes.len() as u64
                         || bytes[range.offset() as usize..range.end() as usize]
-                            != observation.encoded
-                    {
-                        return Err("raw observation does not match its source byte range".into());
-                    }
+                            != observation.encoded)
+                {
+                    return Err("raw observation does not match its source byte range".into());
                 }
                 if matches!(
                     observation.method,

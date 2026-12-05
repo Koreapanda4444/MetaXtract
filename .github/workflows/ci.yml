@@ -12,6 +12,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  dependency-audit:
+    name: Dependency security review
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check the reviewed RustSec snapshot
+        run: |
+          curl --fail --silent --show-error --location https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz --output "$RUNNER_TEMP/cargo-audit.tgz"
+          echo "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum --check -
+          tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP"
+          git clone https://github.com/RustSec/advisory-db.git "$RUNNER_TEMP/advisory-db"
+          git -C "$RUNNER_TEMP/advisory-db" checkout --detach 7720381ba9643c278c87f0a39c94c5e129d1522d
+          python packaging/dependency_audit.py --audit-executable "$RUNNER_TEMP/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0/cargo-audit" --database "$RUNNER_TEMP/advisory-db" --report "$RUNNER_TEMP/dependency-audit.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/dependency-audit.json
+          if-no-files-found: error
+
   build_plan:
     name: Build or reuse verified packages
     runs-on: ubuntu-latest
@@ -138,7 +161,7 @@ jobs:
       - name: Install pinned Rust toolchain
         run: |
           python -c "import os, shutil; shutil.rmtree(os.environ['RUSTUP_HOME'], ignore_errors=True)"
-          rustup toolchain install 1.88.0 --profile minimal --component rustfmt --component clippy
+          rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
           rustc --version
           cargo --version
       - name: Restore reviewed native source cache
@@ -260,17 +283,35 @@ jobs:
               ...context.repo, workflow_id: 'ci.yml', branch: 'main', event: 'push',
               status: 'success', per_page: 30
             });
+            async function versionAt(ref) {
+              const file = await github.rest.repos.getContent({...context.repo, path: 'Cargo.toml', ref});
+              const text = Buffer.from(file.data.content, 'base64').toString('utf8');
+              const found = text.match(/^version = "([^"]+)"/m);
+              if (!found) throw new Error('Workspace version is missing');
+              return found[1];
+            }
+            const current = await versionAt(context.sha);
+            let fallback;
             for (const run of runs.data.workflow_runs) {
               if (run.id === context.runId) continue;
               const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
                 ...context.repo, run_id: run.id, per_page: 100
               });
-              if (artifacts.data.artifacts.some(a => a.name === process.env.PACKAGE_ARTIFACT && !a.expired)) {
+              if (!artifacts.data.artifacts.some(a => a.name === process.env.PACKAGE_ARTIFACT && !a.expired)) continue;
+              fallback ??= run.id;
+              const previous = await versionAt(run.head_sha);
+              if (previous !== current) {
+                core.info('Cross-version baseline: ' + previous + ' -> ' + current);
                 core.setOutput('run_id', String(run.id));
                 return;
               }
             }
-            core.info('No retained previous package; verify reinstall and schema migration.');
+            if (fallback) {
+              core.setOutput('run_id', String(fallback));
+              core.info('Only same-version packages retained; verify reinstall.');
+            } else {
+              core.info('No retained previous package; verify reinstall and schema migration.');
+            }
       - name: Download previous native package
         if: steps.previous-native.outputs.run_id != ''
         uses: actions/download-artifact@v4
@@ -377,7 +418,7 @@ jobs:
       - name: Install pinned Rust toolchain
         run: |
           python -c "import os, shutil; shutil.rmtree(os.environ['RUSTUP_HOME'], ignore_errors=True)"
-          rustup toolchain install 1.88.0 --profile minimal
+          rustup toolchain install 1.89.0 --profile minimal
           rustc --version
           cargo --version
       - name: Check native core with AddressSanitizer and UndefinedBehaviorSanitizer

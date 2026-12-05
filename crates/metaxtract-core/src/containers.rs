@@ -537,8 +537,8 @@ fn extract_input(
                 .usage
                 .observations
                 .saturating_add(result.run.observations);
-            if let Some(error) = &result.error {
-                if matches!(
+            if let Some(error) = &result.error
+                && matches!(
                     error.code,
                     NativeErrorCode::ReadBudgetExceeded
                         | NativeErrorCode::MemberSizeExceeded
@@ -548,9 +548,9 @@ fn extract_input(
                         | NativeErrorCode::EntryLimitExceeded
                         | NativeErrorCode::ObservationLimitExceeded
                         | NativeErrorCode::DeadlineExceeded
-                ) {
-                    output.stopped = Some(error.code);
-                }
+                )
+            {
+                output.stopped = Some(error.code);
             }
             for (ordinal, observation) in result.observations.iter().enumerate() {
                 let Some(mut kind) = payload_kind(id, &observation.key) else {

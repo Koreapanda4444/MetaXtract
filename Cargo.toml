@@ -16,7 +16,7 @@ resolver = "3"
 [workspace.package]
 version = "0.3.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 
 [workspace.dependencies]
 cxx = "=1.0.205"
@@ -28,8 +28,8 @@ sha2 = "=0.10.9"
 blake3 = "=1.8.2"
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.145", features = ["arbitrary_precision"] }
-rusqlite = { version = "=0.37.0", features = ["bundled", "limits", "backup", "functions"] }
-zip = { version = "=4.6.1", default-features = false, features = ["deflate"] }
+rusqlite = { version = "=0.41.0", features = ["bundled", "limits", "backup", "functions", "fallible_uint"] }
+zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
 ed25519-dalek = { version = "=2.2.0", features = ["pkcs8", "pem"] }
 base64 = "=0.22.1"
 pkcs8 = { version = "=0.10.2", features = ["encryption", "pem", "std"] }

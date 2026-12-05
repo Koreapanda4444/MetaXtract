@@ -240,38 +240,38 @@ impl Desktop {
             }
         });
         ui.separator();
-        if self.analysis.view == 0 {
-            if let Some(t) = &self.analysis.totals {
-                ui.label(crate::textf!(
-                    "Whole case · revision {}",
-                    "전체 케이스 · 수정 {}",
-                    self.analysis.revision
-                ));
-                ui.horizontal_wrapped(|ui| {
-                    for (label, v) in [
-                        (crate::i18n::tr("Scans"), t.scans),
-                        (crate::i18n::tr("Records"), t.records),
-                        (crate::i18n::tr("Raw fields"), t.observations),
-                        (crate::i18n::tr("Claims"), t.claims),
-                        (crate::i18n::tr("Conflicts"), t.conflicts),
-                        (crate::i18n::tr("Diagnostics"), t.diagnostics),
-                    ] {
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.vertical(|ui| {
-                                ui.strong(v.to_string());
-                                ui.label(label);
-                            });
+        if self.analysis.view == 0
+            && let Some(t) = &self.analysis.totals
+        {
+            ui.label(crate::textf!(
+                "Whole case · revision {}",
+                "전체 케이스 · 수정 {}",
+                self.analysis.revision
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for (label, v) in [
+                    (crate::i18n::tr("Scans"), t.scans),
+                    (crate::i18n::tr("Records"), t.records),
+                    (crate::i18n::tr("Raw fields"), t.observations),
+                    (crate::i18n::tr("Claims"), t.claims),
+                    (crate::i18n::tr("Conflicts"), t.conflicts),
+                    (crate::i18n::tr("Diagnostics"), t.diagnostics),
+                ] {
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            ui.strong(v.to_string());
+                            ui.label(label);
                         });
-                    }
-                });
-                ui.collapsing(crate::i18n::tr("Persisted file statistics"), |ui| {
-                    if let Some(s) = &self.analysis.statistics {
-                        json_view(ui, s);
-                    } else {
-                        ui.label(crate::i18n::tr("Unavailable for older/imported scans"));
-                    }
-                });
-            }
+                    });
+                }
+            });
+            ui.collapsing(crate::i18n::tr("Persisted file statistics"), |ui| {
+                if let Some(s) = &self.analysis.statistics {
+                    json_view(ui, s);
+                } else {
+                    ui.label(crate::i18n::tr("Unavailable for older/imported scans"));
+                }
+            });
         }
         if self.analysis.view == 8 {
             self.c2pa_view(ui);
@@ -375,25 +375,24 @@ impl Desktop {
                             format!("Cluster {} · {} points", i + 1, c.members.len()),
                         )
                         .clicked()
+                        && let Some(center) = &c.centroid
                     {
-                        if let Some(center) = &c.centroid {
-                            let width = plot_width;
-                            let extent = c
-                                .members
-                                .iter()
-                                .filter_map(|j| report.locations.get(*j))
-                                .fold(0.01_f64, |v, p| {
-                                    v.max((p.point.longitude - center.longitude).abs())
-                                        .max((p.point.latitude - center.latitude).abs() * 2.0)
-                                });
-                            self.analysis.zoom = (90.0 / extent).clamp(1.0, 64.0) as f32;
-                            self.analysis.center = egui::vec2(
-                                -center.longitude as f32 / 360.0 * width,
-                                center.latitude as f32 / 180.0 * 250.0,
-                            ) * self.analysis.zoom;
-                            if let Some(j) = c.members.first() {
-                                self.analysis.detail = *j;
-                            }
+                        let width = plot_width;
+                        let extent = c
+                            .members
+                            .iter()
+                            .filter_map(|j| report.locations.get(*j))
+                            .fold(0.01_f64, |v, p| {
+                                v.max((p.point.longitude - center.longitude).abs())
+                                    .max((p.point.latitude - center.latitude).abs() * 2.0)
+                            });
+                        self.analysis.zoom = (90.0 / extent).clamp(1.0, 64.0) as f32;
+                        self.analysis.center = egui::vec2(
+                            -center.longitude as f32 / 360.0 * width,
+                            center.latitude as f32 / 180.0 * 250.0,
+                        ) * self.analysis.zoom;
+                        if let Some(j) = c.members.first() {
+                            self.analysis.detail = *j;
                         }
                     }
                 }

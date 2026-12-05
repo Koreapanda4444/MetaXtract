@@ -84,6 +84,8 @@ def validate_repository() -> list[str]:
         if rules[rule]:
             errors.append(f"required architecture restriction disabled: {rule}")
 
+    if load(".cargo/config.toml").get("build", {}).get("rustflags") != ["--cfg", 'curve25519_dalek_backend="serial"']:
+        errors.append("reviewed curve25519 serial-backend mitigation is missing")
     policy = load("dependency-policy.toml")
     dependencies = load("third-party.lock.toml")["dependency"]
     seen = set()

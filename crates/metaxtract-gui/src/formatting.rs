@@ -60,10 +60,10 @@ pub fn raw(value: &metaxtract_app::schema::RawValue, unit: Option<&str>) -> Stri
                 format!("{number} bps")
             };
         }
-        if matches!(unit, "bytes" | "B" | "byte") {
-            if let RawValue::Unsigned(n) = value {
-                return bytes(*n);
-            }
+        if matches!(unit, "bytes" | "B" | "byte")
+            && let RawValue::Unsigned(n) = value
+        {
+            return bytes(*n);
         }
         return format!("{number} {unit}");
     }

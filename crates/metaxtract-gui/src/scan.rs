@@ -263,12 +263,11 @@ impl Desktop {
             self.analysis.metrics_loaded = false;
             match result {
                 Ok(out) => {
-                    if let Some(watch) = &mut self.scan.watch {
-                        if completed_source.as_ref() == Some(&watch.root)
-                            && out.summary.stopped.is_none()
-                        {
-                            watch.baseline = Some(out.scan_id.clone());
-                        }
+                    if let Some(watch) = &mut self.scan.watch
+                        && completed_source.as_ref() == Some(&watch.root)
+                        && out.summary.stopped.is_none()
+                    {
+                        watch.baseline = Some(out.scan_id.clone());
                     }
                     self.scan.held |= out.summary.stopped.is_some();
                     let state = match out.summary.stopped {
@@ -354,10 +353,13 @@ impl Desktop {
                 self.start_scan(ctx, root, None);
             }
         }
-        if !self.scan.running() && !self.busy && !self.scan.held && !self.scan.close_when_idle {
-            if let Some(path) = self.scan.queue.pop_front() {
-                self.start_scan(ctx, path, None);
-            }
+        if !self.scan.running()
+            && !self.busy
+            && !self.scan.held
+            && !self.scan.close_when_idle
+            && let Some(path) = self.scan.queue.pop_front()
+        {
+            self.start_scan(ctx, path, None);
         }
         if self.scan.close_when_idle && !self.scan.running() && !self.busy {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -448,17 +450,16 @@ impl Desktop {
                     }
                 }
             }
-            if let Some(watch) = &mut self.scan.watch {
-                if ui
+            if let Some(watch) = &mut self.scan.watch
+                && ui
                     .button(if watch.paused {
                         "Resume monitoring"
                     } else {
                         "Pause monitoring"
                     })
                     .clicked()
-                {
-                    watch.toggle_pause();
-                }
+            {
+                watch.toggle_pause();
             }
             if ui
                 .add_enabled(

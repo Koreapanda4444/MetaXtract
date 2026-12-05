@@ -183,6 +183,9 @@ def assemble(root: Path, programs: dict[str, Path], native: Path) -> dict:
     for name in ("README.md", "README_KR.md"):
         source = "packaging.md" if name == "README.md" else "packaging_KR.md"
         text = (ROOT / "docs" / source).read_text(encoding="utf-8")
+        revision = runtime.output("git", "rev-parse", "HEAD").strip()
+        for guide in ("finalization.md", "finalization_KR.md"):
+            text = text.replace("(" + guide + ")", "(https://github.com/Koreapanda4444/MetaXtract/blob/" + revision + "/docs/" + guide + ")")
         (root / name).write_text(text.replace("(packaging.md)", "(README.md)").replace(
             "(packaging_KR.md)", "(README_KR.md)"), encoding="utf-8")
     if sys.platform == "darwin":

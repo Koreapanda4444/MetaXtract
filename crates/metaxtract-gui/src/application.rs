@@ -242,10 +242,8 @@ impl Desktop {
             .temporary_session
             .as_ref()
             .is_some_and(|d| case.path().starts_with(d.path()));
-        if !temporary {
-            if let Err(e) = self.settings.remember(case.path()) {
-                self.status = format!("Case opened; recent list was not saved: {e}");
-            }
+        if !temporary && let Err(e) = self.settings.remember(case.path()) {
+            self.status = format!("Case opened; recent list was not saved: {e}");
         }
         self.readonly = case.access_mode() == storage::AccessMode::ReadOnly;
         self.title = info.title.clone();

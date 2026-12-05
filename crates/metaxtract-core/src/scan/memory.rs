@@ -163,26 +163,26 @@ pub(crate) fn record_bytes(r: &ExtractionRecord) -> u64 {
 }
 pub(crate) fn bound_records(records: &mut Vec<ExtractionRecord>, max: u64) -> bool {
     let mut limited = false;
-    if let Some(root) = records.first_mut() {
-        if record_bytes(root) > max {
-            limited = true;
-            root.claims.clear();
-            root.conflicts.clear();
-            root.containers.clear();
-            root.diagnostics.clear();
-            let mut used = 512_u64.saturating_add(path_bytes(&root.source.path));
-            let mut full = false;
-            root.observations.retain(|o| {
-                let cost = observation(o);
-                if full || used.saturating_add(cost) > max {
-                    full = true;
-                    false
-                } else {
-                    used += cost;
-                    true
-                }
-            });
-        }
+    if let Some(root) = records.first_mut()
+        && record_bytes(root) > max
+    {
+        limited = true;
+        root.claims.clear();
+        root.conflicts.clear();
+        root.containers.clear();
+        root.diagnostics.clear();
+        let mut used = 512_u64.saturating_add(path_bytes(&root.source.path));
+        let mut full = false;
+        root.observations.retain(|o| {
+            let cost = observation(o);
+            if full || used.saturating_add(cost) > max {
+                full = true;
+                false
+            } else {
+                used += cost;
+                true
+            }
+        });
     }
     let mut used = 0_u64;
     let mut full = false;

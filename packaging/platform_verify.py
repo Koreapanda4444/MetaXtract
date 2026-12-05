@@ -168,6 +168,9 @@ def verify_formats(directory: Path, gui: bool, graphics: Path | None, previous: 
                 run(old_setups[0], "/S", nsis_directory=app)
                 old = runtime(app)
                 previous_version = old.get("version")
+                if previous_version is None:
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MetaXtract") as registry:
+                        previous_version = winreg.QueryValueEx(registry, "DisplayVersion")[0]
                 retained = app / "user-evidence.txt"
                 retained.write_text("preserve evidence", encoding="utf-8")
             run(setup, "/S", nsis_directory=app)
@@ -221,6 +224,7 @@ def verify_formats(directory: Path, gui: bool, graphics: Path | None, previous: 
             return {
                 "nsis_install_upgrade_remove": True,
                 "previous_installer": bool(old_setups),
+                "cross_version_upgrade": bool(previous_version and previous_version != manifest.get("version")),
                 "previous_version": previous_version,
                 "current_version": manifest.get("version"),
                 "windows_signing": signing.get("windows_signing", "unsigned"),

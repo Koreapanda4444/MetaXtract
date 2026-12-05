@@ -54,14 +54,14 @@ pub fn tr(text: &str) -> &str {
     }
 }
 pub fn bilingual(text: &str) -> &str {
-    if let Some((en, ko)) = text.split_once(" / ") {
-        if ko.chars().any(|c| ('가'..='힣').contains(&c)) {
-            return if language() == Language::Korean {
-                ko
-            } else {
-                en
-            };
-        }
+    if let Some((en, ko)) = text.split_once(" / ")
+        && ko.chars().any(|c| ('가'..='힣').contains(&c))
+    {
+        return if language() == Language::Korean {
+            ko
+        } else {
+            en
+        };
     }
     tr(text)
 }

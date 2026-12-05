@@ -8,10 +8,10 @@ use metaxtract_schema::{
 use crate::{BackendClaimLimits, RecursiveExtraction, independent_backend_claims};
 
 fn member_path(bytes: &[u8]) -> RelativePath {
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        if let Ok(path) = RelativePath::parse(text) {
-            return path;
-        }
+    if let Ok(text) = std::str::from_utf8(bytes)
+        && let Ok(path) = RelativePath::parse(text)
+    {
+        return path;
     }
     // Invalid names remain reversible without accepting traversal or control characters.
     let mut encoded = String::from("~raw-");

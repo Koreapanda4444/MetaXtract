@@ -472,10 +472,12 @@ fn evidence_path(path: &Path) -> io::Result<RelativePath> {
     RelativePath::parse(pieces.join("/")).map_err(invalid)
 }
 fn encode_component(name: &OsStr) -> String {
-    if let Some(s) = name.to_str() {
-        if !s.starts_with("~os-") && !s.contains('\\') && RelativePath::parse(s).is_ok() {
-            return s.into();
-        }
+    if let Some(s) = name.to_str()
+        && !s.starts_with("~os-")
+        && !s.contains('\\')
+        && RelativePath::parse(s).is_ok()
+    {
+        return s.into();
     }
     let raw = NativePath::from_path(Path::new(name));
     match raw {

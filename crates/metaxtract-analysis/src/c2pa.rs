@@ -152,10 +152,10 @@ pub fn extract(
             if observation.provenance.parser.id != "c2pa.manifest" {
                 continue;
             }
-            if observation.tag.namespace.starts_with("diagnostic.") {
-                if let Some(v) = text(value(observation)) {
-                    issues.push(v.into());
-                }
+            if observation.tag.namespace.starts_with("diagnostic.")
+                && let Some(v) = text(value(observation))
+            {
+                issues.push(v.into());
             }
             if observation.tag.namespace.starts_with("c2pa.store")
                 && observation.tag.namespace.contains(".box")

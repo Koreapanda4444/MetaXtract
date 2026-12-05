@@ -445,12 +445,11 @@ impl Desktop {
                             }
                         });
                     if let Some(field) = self.inspect.selected_lineage.and_then(|i| lineage.get(i))
+                        && let Some(id) = crate::provenance_graph::graph(ui, field)
                     {
-                        if let Some(id) = crate::provenance_graph::graph(ui, field) {
-                            self.inspect.selected_raw = raw_positions.get(&id).copied();
-                            self.inspect.advanced_tab = Some(InspectorTab::Raw);
-                            self.inspect.open_evidence = true;
-                        }
+                        self.inspect.selected_raw = raw_positions.get(&id).copied();
+                        self.inspect.advanced_tab = Some(InspectorTab::Raw);
+                        self.inspect.open_evidence = true;
                     }
                 }
             }

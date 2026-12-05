@@ -25,10 +25,10 @@ impl Desktop {
             crate::components::heading(ui, crate::i18n::tr("Recent cases"));
             let mut selected = None;
             for path in &self.settings.recent {
-                if let Ok(p) = path.to_path() {
-                    if ui.button(p.display().to_string()).clicked() {
-                        selected = Some(p);
-                    }
+                if let Ok(p) = path.to_path()
+                    && ui.button(p.display().to_string()).clicked()
+                {
+                    selected = Some(p);
                 }
             }
             if let Some(path) = selected {
@@ -75,11 +75,11 @@ impl Desktop {
             .is_some_and(|i| i.notes != self.notes || i.title != self.title)
         {
             ui.label(crate::i18n::tr("Unsaved case edits"));
-            if ui.button(crate::i18n::tr("Revert edits")).clicked() {
-                if let Some(info) = &self.info {
-                    self.title = info.title.clone();
-                    self.notes = info.notes.clone();
-                }
+            if ui.button(crate::i18n::tr("Revert edits")).clicked()
+                && let Some(info) = &self.info
+            {
+                self.title = info.title.clone();
+                self.notes = info.notes.clone();
             }
         }
         ui.add_space(16.0);

@@ -99,7 +99,7 @@ cargo run -p metaxtract-cli --locked -- --help
 
 ## 소스에서 빌드
 
-고정된 Rust 1.88.0 도구 모음, CMake 3.24 이상, C++20 컴파일러를 사용합니다.
+고정된 Rust 1.89.0 도구 모음, CMake 3.24 이상, C++20 컴파일러를 사용합니다.
 Windows에서 Visual Studio 2026을 사용한다면 CMake 4.2 이상이 필요하며 CI는 4.2.3을 사용합니다.
 
 네이티브 빌드에는 Python 3.11 이상, GNU make와 셸도 필요합니다. Windows는 MSVC와

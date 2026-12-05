@@ -62,6 +62,10 @@ def validate_assets(directory: Path, version: str, revision: str) -> tuple[list[
                     cargo = tomllib.loads(stream.read().decode())
                 with source.extractfile('MetaXtract-sources/application/Cargo.lock') as stream:
                     lock = stream.read()
+                with source.extractfile('MetaXtract-sources/application/.cargo/config.toml') as stream:
+                    backend = tomllib.loads(stream.read().decode())
+                if backend.get('build', {}).get('rustflags') != ['--cfg', 'curve25519_dalek_backend="serial"']:
+                    raise ValueError('Corresponding source lacks the reviewed crypto mitigation')
                 if cargo['workspace']['package']['version'] != version or lock != Path('Cargo.lock').read_bytes():
                     raise ValueError('Corresponding application source version/lock differs')
                 with source.extractfile('MetaXtract-sources/provenance.json') as stream:
@@ -110,7 +114,7 @@ def main() -> None:
     intent = json.loads(Path('packaging/release-intent.json').read_text())
     parent = subprocess.check_output(['git', 'rev-parse', 'HEAD^'], text=True).strip()
     baseline = gh('api', f'repos/{repository}/actions/runs/{intent["validated_run"]}')
-    if intent.get('version') != version or intent.get('state') != 'publish' or intent.get('validated_commit') != parent or baseline['head_sha'] != parent or baseline['conclusion'] != 'success':
+    if intent.get('version') != version or intent.get('state') != 'publish' or intent.get('validated_commit') != parent or baseline['head_sha'] != parent or baseline['conclusion'] != 'success' or baseline['event'] != 'push' or baseline['head_branch'] != 'main' or baseline['workflow_id'] != run['workflow_id']:
         raise ValueError('Final preparation commit and CI must be validated before publishing')
     directory = Path('release-assets')
     subprocess.run(['gh', 'run', 'download', run_id, '--pattern', 'Rust-MetaXtract-*', '--dir', str(directory)], check=True)
@@ -119,7 +123,8 @@ def main() -> None:
     checksums.write_text(''.join(digest(p) + '  ' + p.name + '\n' for p in assets), encoding='ascii')
     expected = assets + [p.with_name(p.name + '.sha256') for p in assets] + [checksums]
     body = directory / 'notes.md'
-    body.write_text(Path('docs/release-0.3.0.md').read_text(encoding='utf-8') + '\n\n'
+    notes = Path('docs/release-0.3.0.md').read_text(encoding='utf-8').replace('(security-review.md)', f'(https://github.com/{repository}/blob/{revision}/docs/security-review.md)')
+    body.write_text(notes + '\n\n'
                     + '\n'.join('`' + r['target'] + '`: Windows=' + r['windows_signing'] + ', macOS=' + r['macos_signing'] + ', notarization=' + r['notarization'] for r in signing)
                     + f'\n\nCommit: `{revision}`\n\nVerified CI: https://github.com/{repository}/actions/runs/{run_id}\n', encoding='utf-8')
     current = gh('api', f'repos/{repository}/git/ref/heads/main')['object']['sha']

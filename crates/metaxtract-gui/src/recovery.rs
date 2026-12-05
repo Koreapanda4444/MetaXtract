@@ -120,13 +120,12 @@ impl Desktop {
         let mut forget = None;
         for (i, pending) in self.settings.pending.iter().enumerate() {
             ui.horizontal_wrapped(|ui| {
-                if let Ok(path) = pending.case.to_path() {
-                    if ui
+                if let Ok(path) = pending.case.to_path()
+                    && ui
                         .button(format!("{} · {}", path.display(), pending.sources.len()))
                         .clicked()
-                    {
-                        restore = Some(i);
-                    }
+                {
+                    restore = Some(i);
                 }
                 if ui.small_button(crate::i18n::tr("Forget queue")).clicked() {
                     forget = Some(i);

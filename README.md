@@ -95,7 +95,7 @@ metadata executables such as ExifTool or ffprobe, and it does not require Python
 
 ## Build from source
 
-Use the pinned Rust 1.88.0 toolchain, CMake 3.24 or newer, and a C++20 compiler. Windows builds
+Use the pinned Rust 1.89.0 toolchain, CMake 3.24 or newer, and a C++20 compiler. Windows builds
 using Visual Studio 2026 require CMake 4.2 or newer; CI uses CMake 4.2.3.
 
 Native builds also require Python 3.11+, GNU make and a shell. Windows needs MSVC and MSYS2

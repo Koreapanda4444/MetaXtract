@@ -240,13 +240,13 @@ fn package_media_type(record: &mut ExtractionRecord) {
             if let Some(value) = text(o) {
                 validated.insert(value);
             }
-        } else if o.tag.name.as_deref() == Some("PartName") {
-            if let Some(value) = text(o) {
-                part_names
-                    .entry((o.tag.namespace.as_str(), o.provenance.stream_id.as_deref()))
-                    .or_default()
-                    .insert(value);
-            }
+        } else if o.tag.name.as_deref() == Some("PartName")
+            && let Some(value) = text(o)
+        {
+            part_names
+                .entry((o.tag.namespace.as_str(), o.provenance.stream_id.as_deref()))
+                .or_default()
+                .insert(value);
         }
     }
     let mut candidates = std::collections::BTreeSet::new();
@@ -456,15 +456,15 @@ pub fn run(
             for row in page {
                 after = row.task.id;
                 progress.discovered += 1;
-                if row.state == TaskState::Done {
-                    if let Some(mut file) = store.read_result(*run, after)? {
-                        let failed = file.failed();
-                        ingest(&case, id, &mut file)?;
-                        progress.completed += 1;
-                        progress.failed += u64::from(failed);
-                        progress.unstable += u64::from(file.unstable);
-                        progress.bytes_hashed += file.hashes.as_ref().map_or(0, |h| h.bytes_read);
-                    }
+                if row.state == TaskState::Done
+                    && let Some(mut file) = store.read_result(*run, after)?
+                {
+                    let failed = file.failed();
+                    ingest(&case, id, &mut file)?;
+                    progress.completed += 1;
+                    progress.failed += u64::from(failed);
+                    progress.unstable += u64::from(file.unstable);
+                    progress.bytes_hashed += file.hashes.as_ref().map_or(0, |h| h.bytes_read);
                 }
             }
         }
@@ -502,13 +502,13 @@ pub fn run(
         } else {
             None
         };
-        if let (Some(error), ScanEvent::Completed(file)) = (&error, &event) {
-            if failures.len() < 64 {
-                failures.push(ScanFailure {
-                    path: file.task.evidence_path.to_string(),
-                    message: error.chars().take(4096).collect(),
-                });
-            }
+        if let (Some(error), ScanEvent::Completed(file)) = (&error, &event)
+            && failures.len() < 64
+        {
+            failures.push(ScanFailure {
+                path: file.task.evidence_path.to_string(),
+                message: error.chars().take(4096).collect(),
+            });
         }
         let (notice_code, message) = match &event {
             ScanEvent::Notice { code, message, .. } => (Some(code.clone()), Some(message.clone())),

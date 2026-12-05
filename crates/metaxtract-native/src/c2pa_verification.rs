@@ -596,19 +596,20 @@ pub fn verify_c2pa(input: &BoundedInput, result: &mut ExtractionResult, limits: 
             .entry(&observation.namespace)
             .or_default()
             .insert(&observation.key, &observation.value);
-        if observation.namespace == "c2pa.store0" && observation.key == "store_packet" {
-            if let RawValue::Bytes(data) = &observation.value {
-                packet = Some(data.as_slice());
-            }
+        if observation.namespace == "c2pa.store0"
+            && observation.key == "store_packet"
+            && let RawValue::Bytes(data) = &observation.value
+        {
+            packet = Some(data.as_slice());
         }
         if observation.namespace == "c2pa.container" {
             if observation.key == "manifest_segment_offset" {
                 offset = number(&observation.value);
             }
-            if observation.key == "manifest_segment_length" {
-                if let (Some(start), Some(length)) = (offset.take(), number(&observation.value)) {
-                    carrier.push((start, length));
-                }
+            if observation.key == "manifest_segment_length"
+                && let (Some(start), Some(length)) = (offset.take(), number(&observation.value))
+            {
+                carrier.push((start, length));
             }
         }
     }
