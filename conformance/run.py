@@ -623,6 +623,8 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
             if not any("invalidated" in warning for warning in signed_receipt["warnings"]) or sha(signed_pdf) != signed_hash:
                 raise ValueError("signed PDF copy did not preserve its original and invalidation warning")
             completed += 1
+            from advanced import regression
+            completed += regression(invoke, root)
             c2pa_sources = root / "content-credentials"
             c2pa_sources.mkdir()
             c2pa_cases = _read_json(ROOT / "conformance/corpus/native-c2pa.json")["cases"][:2]
