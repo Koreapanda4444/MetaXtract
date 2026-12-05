@@ -1,7 +1,10 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
+mod advanced_acceptance;
 mod analysis;
 mod application;
+mod batch_host;
+mod batch_sanitize;
 mod c2pa;
 mod categories;
 mod commands;
@@ -20,6 +23,7 @@ mod ingestion;
 mod inspectors;
 mod metadata_search;
 mod notifications;
+mod pdf_revisions;
 mod pdf_signatures;
 mod presets;
 mod preview;
@@ -97,7 +101,7 @@ fn main() -> eframe::Result {
             }
         } else if arg == "--help" {
             println!(
-                "MetaXtract desktop / 데스크톱\n  metaxtract-gui [CASE | --analyze FILE_OR_DIRECTORY] [--smoke]\nA bundled metaxtract-worker is required for scans. / 스캔에는 전용 파서 실행 파일이 필요합니다."
+                "MetaXtract desktop / 데스크톱\n  metaxtract-gui [CASE | --analyze FILE_OR_DIRECTORY] [--smoke]\nA bundled metaxtract-worker is required for scans. / 스캔에는 전용 파서 실행 파일이 필요합니다.\n본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다."
             );
             return Ok(());
         } else if open.is_none() {

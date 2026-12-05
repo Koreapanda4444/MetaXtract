@@ -480,7 +480,10 @@ impl Desktop {
                 watch.pending
             ));
             if !watch.coverage_complete {
-                ui.label("Monitoring coverage is limited by access, source size or polling budgets. Use a full scan for complete analysis.");
+                ui.label(crate::textf!("Verification continues across polls: {} · verified {}/{} files · current file {}/{} bytes · unverified {}", "여러 검사에 걸쳐 검증 중: {} · 파일 {}/{}개 검증 · 현재 파일 {}/{}바이트 · 미검증 {}개",watch.progress.phase,watch.progress.files_verified,watch.progress.files_seen,watch.progress.file_bytes_hashed,watch.progress.file_size_bytes,watch.progress.unverified_files));
+                for reason in &watch.coverage_reasons {
+                    ui.weak(reason);
+                }
             }
         }
         ui.horizontal(|ui| {

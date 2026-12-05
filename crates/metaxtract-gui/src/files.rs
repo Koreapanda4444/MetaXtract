@@ -12,6 +12,8 @@ pub enum Purpose {
     Jsonl,
     Preview,
     PdfTrustRoots,
+    C2pa(crate::c2pa::C2paField),
+    Batch(crate::batch_host::BatchPicker),
     GeoJson,
     Kml,
     Workflow(crate::workflows::Field),
@@ -84,7 +86,9 @@ impl Picker {
                             Purpose::Workflow(
                                 crate::workflows::Field::Output | crate::workflows::Field::Receipt,
                             ) => dialog.save_file(),
-                            Purpose::Source | Purpose::Quick => {
+                            Purpose::Source
+                            | Purpose::Quick
+                            | Purpose::Batch(crate::batch_host::BatchPicker::Files) => {
                                 return dialog.pick_files().unwrap_or_default();
                             }
                             _ => dialog.pick_file(),
@@ -120,7 +124,13 @@ impl Picker {
         }
         let mut open = true;
         let mut choose = None;
-        if matches!(self.purpose, Purpose::Source | Purpose::Quick) || self.error.is_some() {
+        if matches!(
+            self.purpose,
+            Purpose::Source
+                | Purpose::Quick
+                | Purpose::Batch(crate::batch_host::BatchPicker::SearchRoot)
+        ) || self.error.is_some()
+        {
             crate::components::modal(crate::i18n::tr("Choose path"))
                 .open(&mut open)
                 .show(ctx, |ui| {
@@ -135,7 +145,14 @@ impl Picker {
                     }
                 });
         } else {
-            choose = Some(false);
+            choose = Some(matches!(
+                self.purpose,
+                Purpose::Batch(
+                    crate::batch_host::BatchPicker::Folder
+                        | crate::batch_host::BatchPicker::Output
+                        | crate::batch_host::BatchPicker::Job
+                )
+            ));
         }
         if let Some(folder) = choose {
             self.error = None;

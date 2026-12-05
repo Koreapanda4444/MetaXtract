@@ -150,6 +150,14 @@ impl eframe::App for Desktop {
         }
         if ctx.input(|i| i.viewport().close_requested()) && (self.busy || self.scan.running()) {
             self.scan.pause();
+            if let Some(control) = &self.workflows.batch.control {
+                control.cancel();
+            }
+            if let Some(control) = &self.preview.control {
+                control.cancel();
+            }
+            self.analysis.c2pa.cancel_active();
+            self.analysis.relationships.cancel_active();
             self.scan.close_when_idle = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.status = crate::i18n::tr("Saving checkpoint before closing").into();
@@ -288,25 +296,28 @@ impl eframe::App for Desktop {
                 self.explorer_view(ui);
             });
         self.settings.workspace.navigation_width = navigation.response.rect.width();
-        egui::CentralPanel::default().show(ctx, |ui| match self.tab {
-            Tab::Case => self.case_view(ui),
-            Tab::Scan => self.scan_view(ui),
-            Tab::Workflows => {
-                egui::ScrollArea::vertical()
-                    .id_salt("workflows-content")
-                    .show(ui, |ui| self.workflows_view(ui));
-            }
-            Tab::Analysis => {
-                egui::ScrollArea::vertical()
-                    .id_salt("analysis-content")
-                    .show(ui, |ui| self.analysis_view(ui));
-            }
-            Tab::Search => {
-                egui::ScrollArea::vertical()
-                    .id_salt("search-content")
-                    .show(ui, |ui| self.search_view(ui));
-            }
-            Tab::Records => self.workspace_view(ui),
+        egui::CentralPanel::default().show(ctx, |ui| {
+            match self.tab {
+                Tab::Case => self.case_view(ui),
+                Tab::Scan => self.scan_view(ui),
+                Tab::Workflows => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("workflows-content")
+                        .show(ui, |ui| self.workflows_view(ui));
+                }
+                Tab::Analysis => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("analysis-content")
+                        .show(ui, |ui| self.analysis_view(ui));
+                }
+                Tab::Search => {
+                    egui::ScrollArea::vertical()
+                        .id_salt("search-content")
+                        .show(ui, |ui| self.search_view(ui));
+                }
+                Tab::Records => self.workspace_view(ui),
+            };
+            self.batch_sanitize_view(ui);
         });
         if self.picker.as_mut().is_some_and(|picker| {
             !picker.matches_context((

@@ -12,27 +12,43 @@ pub struct PreviewUi {
     pub find: String,
     pub source_error: Option<String>,
     pub verified_path: Option<PathBuf>,
+    pub pdf_page_input: u32,
+    pub control: Option<app::core::scan::ScanControl>,
 }
 impl Desktop {
     pub fn load_preview(&mut self, ctx: &egui::Context, path: PathBuf) {
         let Some((id, record)) = self.records.focused.clone() else {
             return;
         };
+        if self.busy {
+            return;
+        }
+        if let Some(control) = self.preview.control.take() {
+            control.cancel();
+        }
+        let control = app::core::scan::ScanControl::new();
+        self.preview.control = Some(control.clone());
+        let page = self.preview.pdf_page_input.max(1);
         let chosen_path = path.clone();
-        self.task(
+        self.task_with_failure(
             ctx,
             crate::i18n::tr("Verifying and decoding preview"),
-            move || app::preview::load(&record, &path),
+            move || app::preview::load_page(&record, &path, page, control),
             move |app, content| {
                 if app.records.focused.as_ref().map(|r| r.0) != Some(id) {
                     return;
                 }
                 app.remember_inputs(std::slice::from_ref(&chosen_path));
+                app.preview.control = None;
                 app.preview.source_error = None;
                 app.preview.verified_path = Some(chosen_path);
                 app.preview.record_id = Some(id);
                 app.preview.texture = None;
                 app.preview.content = Some(content);
+            },
+            |app, error| {
+                app.preview.control = None;
+                app.preview.source_error = Some(error);
             },
         );
     }
@@ -44,12 +60,22 @@ impl Desktop {
         ) else {
             return;
         };
+        if self.busy {
+            return;
+        }
+        if let Some(control) = self.preview.control.take() {
+            control.cancel();
+        }
+        let control = app::core::scan::ScanControl::new();
+        let page = self.preview.pdf_page_input.max(1);
         let authorized_sources = self.settings.authorized_sources.clone();
         let hex = self.preview.hex;
         self.preview = PreviewUi {
             record_id: Some(id),
             zoom: self.preview.zoom.max(0.1),
             hex,
+            pdf_page_input: page,
+            control: Some(control.clone()),
             ..Default::default()
         };
         self.task(
@@ -66,7 +92,8 @@ impl Desktop {
                                 "Select this source once to authorize automatic previews.",
                             )));
                         }
-                        app::preview::load(&record, &path).map(|preview| (path, preview))
+                        app::preview::load_page(&record, &path, page, control)
+                            .map(|preview| (path, preview))
                     });
                 Ok(result)
             },
@@ -74,6 +101,7 @@ impl Desktop {
                 if app.records.focused.as_ref().map(|r| r.0) != Some(id) {
                     return;
                 }
+                app.preview.control = None;
                 match result {
                     Ok((path, preview)) => {
                         app.preview.verified_path = Some(path);
@@ -85,13 +113,16 @@ impl Desktop {
         );
     }
     pub fn preview_view(&mut self, ui: &mut egui::Ui) {
-        let Some((id, _)) = &self.records.focused else {
+        let Some(id) = self.records.focused.as_ref().map(|r| r.0) else {
             ui.label(crate::i18n::tr("Open a record to preview it."));
             return;
         };
-        if self.preview.record_id != Some(*id) {
+        if self.preview.record_id != Some(id) {
+            if let Some(control) = self.preview.control.take() {
+                control.cancel();
+            }
             self.preview = Default::default();
-            self.preview.record_id = Some(*id);
+            self.preview.record_id = Some(id);
         }
         if let Some(path) = &self.preview.verified_path {
             ui.label(format!(
@@ -106,7 +137,21 @@ impl Desktop {
                 ui.add(egui::Label::new(error).selectable(true).wrap());
             });
         }
+        let mut requested_page = false;
         ui.horizontal_wrapped(|ui| {
+            if self.busy && self.preview.control.is_some() && ui.small_button("Cancel preview / 미리보기 취소").clicked()
+                && let Some(control) = &self.preview.control {
+                control.cancel();
+            }
+            let pdf = self.preview.content.as_ref().is_some_and(|p| p.pdf_pages.is_some() || p.pdf_page.is_some());
+            if pdf {
+                self.preview.pdf_page_input = self.preview.pdf_page_input.max(1);
+                if let Some(loaded)=self.preview.content.as_ref().and_then(|p|p.pdf_page) {ui.label(format!("Loaded page {loaded} / 표시 중 페이지 {loaded}"));}
+                ui.label("PDF page / PDF 페이지");
+                ui.add(egui::DragValue::new(&mut self.preview.pdf_page_input).range(1..=u32::MAX).speed(1.0));
+                if let Some(pages) = self.preview.content.as_ref().and_then(|p| p.pdf_pages) { ui.label(format!("/ {pages} (declared / 선언값)")); }
+                requested_page = ui.add_enabled(!self.busy && self.preview.verified_path.is_some(), egui::Button::new("Load page / 페이지 불러오기")).clicked();
+            }
             if ui
                 .add_enabled(
                     !self.busy,
@@ -134,9 +179,12 @@ impl Desktop {
                     .suffix("×"),
             );
             ui.label(crate::i18n::tr(
-                "64 MiB source · 64 KiB hex · 32 KiB text · first frame",
+                "PDF: selected page, 1 GiB source · 64 KiB hex · 32 KiB text · other sources: 64 MiB",
             ));
         });
+        if requested_page && let Some(path) = self.preview.verified_path.clone() {
+            self.load_preview(ui.ctx(), path);
+        }
         ui.add(
             egui::TextEdit::singleline(&mut self.preview.find)
                 .hint_text(crate::i18n::tr("Find in text or hex preview"))
@@ -145,6 +193,38 @@ impl Desktop {
         if let Some(content) = &self.preview.content {
             for note in &content.notices {
                 ui.small(crate::i18n::bilingual(note));
+            }
+            if !content.pdf_runs.is_empty() {
+                ui.collapsing(
+                    "PDF code and mapping evidence / PDF 원시코드·매핑 근거",
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(180.0)
+                            .show(ui, |ui| {
+                                for run in &content.pdf_runs {
+                                    ui.monospace(format!(
+                                        "{} · {}",
+                                        run.namespace, run.mapping_status
+                                    ));
+                                    ui.add(
+                                        egui::Label::new(format!(
+                                            "{} · {} · {} · {}",
+                                            run.page_object,
+                                            run.content_object,
+                                            run.font_object,
+                                            run.cmap_object
+                                        ))
+                                        .selectable(true)
+                                        .wrap(),
+                                    );
+                                    let codes: String = run.raw_codes_hex.chars().take(2048).collect();
+                                    let text: String = run.text.chars().take(2048).collect();
+                                    ui.add(egui::Label::new(format!("<{codes}> → {text}")).selectable(true).wrap());
+                                    if codes.len() < run.raw_codes_hex.len() || text.len() < run.text.len() { ui.small("Displayed evidence truncated; full bounded values remain in JSON / 표시 근거를 줄였습니다. 전체 제한값은 JSON에 보존됩니다."); }
+                                }
+                            });
+                    },
+                );
             }
             if self.preview.texture.is_none() && !content.rgb.is_empty() {
                 self.preview.texture = Some(ui.ctx().load_texture(

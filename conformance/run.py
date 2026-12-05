@@ -135,6 +135,7 @@ def _compare_native(corpus: dict[str, Any], expected: dict[str, Any], release: b
         selected = ",".join(case["fields"])
         request = f"EXTRACT\t{data.hex()}\t{case['parser']}\t{selected}\t{case['read_max']}\t{case['observation_max']}"
         request += f"\t{case.get('allocation_max', 512 * 1024 * 1024)}\t{case.get('decoded_max', 256 * 1024 * 1024)}\t{case.get('depth_max', 32)}\t{case.get('entries_max', 100000)}\t{case.get('member_max', 64 * 1024 * 1024)}\t{case.get('ratio_max', 1000)}"
+        request += f"\t{case.get('preview_page', 0)}"
         requests.append(request)
         fields = ";".join(key + "=" + "|".join(values) for key, values in case["fields"].items())
         wanted.append(f"EXTRACT\t{case['status']}\t{fields}")
@@ -349,6 +350,52 @@ def _compare_cli(release: bool, executable: Path | None = None) -> list[str]:
             if preview["rgb"] != [255, 0, 0] or not preview["verified"]:
                 raise ValueError(f"native PNG preview unavailable: {preview['notices']}")
             invoke("preview", case, image_id, source / "one.txt", code=4)
+            # Exercise the real worker and public one-based page selector. A
+            # native-only CMap test would miss invalid application reservations.
+            def pdf_stream(data: bytes) -> bytes:
+                return b"<< /Length " + str(len(data)).encode() + b" >>\nstream\n" + data + b"\nendstream"
+            mapping = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
+                       b"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def "
+                       b"/CMapName /Contract def /CMapType 2 def "
+                       b"1 begincodespacerange <0000> <ffff> endcodespacerange "
+                       b"4 beginbfchar <0001> <d55c> <0002> <ae00> <0003> <ccab> <0004> <cabd> "
+                       b"endbfchar endcmap CMapName currentdict /CMap defineresource pop end end")
+            objects = [
+                b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Count 2 /Kids [4 0 R 5 0 R] /MediaBox [0 0 300 400] /Resources << /Font << /F1 3 0 R >> >> >>",
+                b"<< /Type /Font /Subtype /Type0 /BaseFont /Contract /Encoding /Identity-H /DescendantFonts [9 0 R] /ToUnicode 8 0 R >>",
+                b"<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
+                b"<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+                pdf_stream(b"BT /F1 16 Tf 20 100 Td <00030004> Tj ET"),
+                pdf_stream(b"BT /F1 16 Tf 20 100 Td <00010002> Tj ET"),
+                pdf_stream(mapping),
+                b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Contract /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>",
+            ]
+            pdf_bytes = bytearray(b"%PDF-1.7\n")
+            offsets = [0]
+            for number, obj in enumerate(objects, 1):
+                offsets.append(len(pdf_bytes))
+                pdf_bytes.extend(f"{number} 0 obj\n".encode() + obj + b"\nendobj\n")
+            xref = len(pdf_bytes)
+            pdf_bytes.extend(b"xref\n0 10\n0000000000 65535 f \n")
+            for offset in offsets[1:]:
+                pdf_bytes.extend(f"{offset:010d} 00000 n \n".encode())
+            pdf_bytes.extend(b"trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n" + str(xref).encode() + b"\n%%EOF\n")
+            pdf = root / "unicode-pages.pdf"
+            pdf.write_bytes(pdf_bytes)
+            pdf_scan = invoke("scan", pdf, "--case", case)
+            pdf_id = invoke("search", case, pdf_scan["scan_id"])["items"][0]["id"]
+            selected = invoke("preview", case, pdf_id, pdf, "--page", 2)
+            if (not selected["verified"] or selected["pdf_page"] != 2
+                    or selected["pdf_requested_page"] != 2 or selected["pdf_pages"] != 2
+                    or "한글" not in selected["text"] or "첫쪽" in selected["text"]
+                    or not any(run["mapping_status"] == "verified_tounicode_utf16be"
+                               and run["content_object"] and run["cmap_object"]
+                               for run in selected["pdf_runs"])):
+                raise ValueError("public PDF page preview lost Unicode, selection or source evidence: " + repr(selected))
+            if pdf.read_bytes() != pdf_bytes:
+                raise ValueError("page preview changed its original PDF")
+            invoke("preview", case, pdf_id, pdf, "--page", 0, code=2)
             # Keep a signed report verifiable after reopening its detached receipt.
             key, public = root / "key.pem", root / "public.pem"
             report, receipt = root / "signed.html", root / "receipt.json"
@@ -557,7 +604,10 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
                 raise ValueError("complete incremental rescan lost removal")
             completed += 3
             watched = invoke("watch", incremental_root, "--case", incremental_case, "--polls", 1, "--interval-ms", 1000)
-            if watched["polls"] != 1 or watched["scans"] != 1 or not watched["coverage_complete"]:
+            # The first complete monitor reference requests one reconciliation
+            # scan to close the gap with the application's initial extraction.
+            if (watched["polls"] != 1 or watched["scans"] != 2 or not watched["coverage_complete"]
+                    or watched["progress"]["completed_cycles"] < 1):
                 raise ValueError("bounded opt-in directory monitoring changed an idle source")
             completed += 1
             # Independently serialized document fixtures exercise protected-content preservation.
@@ -625,6 +675,8 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
             completed += 1
             from advanced import regression
             completed += regression(invoke, root)
+            from batch_sanitize import regression as batch_regression
+            completed += batch_regression(invoke, root)
             c2pa_sources = root / "content-credentials"
             c2pa_sources.mkdir()
             c2pa_cases = _read_json(ROOT / "conformance/corpus/native-c2pa.json")["cases"][:2]

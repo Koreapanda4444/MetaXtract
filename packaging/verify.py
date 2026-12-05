@@ -378,9 +378,28 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
             frame = validation / "desktop-frame.ppm"
             if not frame.is_file() or not frame.read_bytes().startswith(b"P6\n"):
                 raise ValueError("Native desktop rendered-frame evidence is missing")
+            advanced = result.get("advanced_acceptance", {})
+            advanced_file = validation / "desktop-advanced.json"
+            advanced_keys = ("pdf_page_preview", "c2pa_association", "advanced_reports", "batch_copies", "relationship_index")
+            if advanced.get("complete") is not True or any(advanced.get("checks", {}).get(key, {}).get("status") != "passed" for key in advanced_keys):
+                raise ValueError("Native desktop extended acceptance is incomplete")
+            if not advanced_file.is_file() or json.loads(advanced_file.read_text(encoding="utf-8")) != advanced:
+                raise ValueError("Extended desktop acceptance receipts differ")
+            advanced_frames = ["desktop-advanced-" + name + ".ppm" for name in ("pdf-page2", "c2pa", "report", "batch-cancelled", "batch-complete", "relationships")]
+            for name in advanced_frames:
+                data = (validation / name).read_bytes().split(b"\n", 3)
+                if len(data) != 4 or data[0] != b"P6" or data[2] != b"255":
+                    raise ValueError("Invalid extended desktop rendered frame: " + name)
+                width, height = map(int, data[1].split())
+                if width <= 0 or height <= 0 or len(data[3]) != width * height * 3:
+                    raise ValueError("Incomplete extended desktop rendered frame: " + name)
+            if not json.loads((validation / "advanced-report.json").read_text(encoding="utf-8")).get("advanced_verification"):
+                raise ValueError("Extended report lacks verification evidence")
+            if not (validation / "advanced-report.html").is_file():
+                raise ValueError("Extended HTML report is missing")
             if acceptance:
                 acceptance.mkdir(parents=True, exist_ok=True)
-                for name in ("desktop-workflows.json", "desktop-frame.ppm"):
+                for name in ("desktop-workflows.json", "desktop-frame.ppm", "desktop-advanced.json", "advanced-report.json", "advanced-report.html", *advanced_frames):
                     shutil.copyfile(validation / name, acceptance / name)
 
 

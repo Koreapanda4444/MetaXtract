@@ -44,6 +44,8 @@ impl PathEntry {
     }
 }
 pub struct WorkflowsUi {
+    pub(crate) batch: crate::batch_sanitize::BatchSanitizeUi,
+    pub(crate) batch_open: bool,
     pub(crate) preset_name: String,
     category: usize,
     pub(crate) scope: usize,
@@ -54,6 +56,7 @@ pub struct WorkflowsUi {
     pub(crate) redact: bool,
     pub(crate) profile: String,
     pub(crate) format: usize,
+    report_language: usize,
     title: String,
     analyst: String,
     baseline: String,
@@ -69,6 +72,8 @@ pub struct WorkflowsUi {
 impl Default for WorkflowsUi {
     fn default() -> Self {
         Self {
+            batch: Default::default(),
+            batch_open: false,
             preset_name: String::new(),
             category: 0,
             scope: 1,
@@ -80,6 +85,7 @@ impl Default for WorkflowsUi {
             profile: serde_json::to_string_pretty(&RedactionProfile::privacy())
                 .expect("built-in profile"),
             format: 0,
+            report_language: 2,
             title: crate::i18n::tr("Metadata investigation").into(),
             analyst: String::new(),
             baseline: String::new(),
@@ -148,6 +154,15 @@ impl Desktop {
     }
     pub fn workflows_view(&mut self, ui: &mut egui::Ui) {
         crate::components::heading(ui, crate::i18n::tr("Export and tools"));
+        if ui
+            .button(crate::textf!(
+                "Batch sanitized copies",
+                "정제 사본 일괄 생성"
+            ))
+            .clicked()
+        {
+            self.workflows.batch_open = true;
+        }
         self.preset_controls(ui);
         let actions = WORKFLOW_LABELS.map(crate::i18n::tr);
         let previous = self.workflows.action;
@@ -361,10 +376,16 @@ impl Desktop {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.workflows.format, 0, "HTML · EN/KR");
+                    ui.selectable_value(&mut self.workflows.format, 0, "HTML");
                     ui.selectable_value(&mut self.workflows.format, 1, "JSON");
                 });
                 self.workflow_path_row(ui, Field::Output, crate::i18n::tr("Report"));
+                ui.horizontal(|ui| {
+                    ui.label(crate::textf!("Report language", "보고서 언어"));
+                    ui.selectable_value(&mut self.workflows.report_language, 0, "English");
+                    ui.selectable_value(&mut self.workflows.report_language, 1, "한국어");
+                    ui.selectable_value(&mut self.workflows.report_language, 2, "EN / KR");
+                });
                 ui.checkbox(
                     &mut self.workflows.signing,
                     crate::i18n::tr("Sign report with encrypted key"),
@@ -710,6 +731,11 @@ impl Desktop {
         let analyst = self.workflows.analyst.clone();
         let baseline = self.workflows.baseline.clone();
         let format = self.workflows.format;
+        let report_language = match self.workflows.report_language {
+            0 => a::reporting::ReportLanguage::English,
+            1 => a::reporting::ReportLanguage::Korean,
+            _ => a::reporting::ReportLanguage::Bilingual,
+        };
         let name = self.workflows.name.clone();
         let signing = self.workflows.signing;
         let trusted = self.workflows.trusted;
@@ -728,7 +754,7 @@ impl Desktop {
                 0=>value(a::export::export_records(case()?,query.as_ref().expect("prepared query"),path(Field::Output)?,if format==0{a::export::ExportFormat::Jsonl}else{a::export::ExportFormat::Csv},profile.as_ref(),Default::default())?),
                 1=>{w::write_json(path(Field::Output)?,&profile.expect("prepared profile"))?;value(serde_json::json!({"profile_saved":true}))},
                 2=> {
-                    let case=case()?;let mut options=w::report_options(&title,&analyst)?;options.redaction=profile;
+                    let case=case()?;let mut options=w::report_options(&title,&analyst)?;options.redaction=profile;options.language=report_language;
                     let baseline=if baseline.trim().is_empty(){None}else{Some(app::collect(case,&a::search::parse(&baseline,"")?)?)};
                     let signer=if signing{Some(identity()?)}else{None};
                     if signing {let receipt=path(Field::Receipt)?;if receipt.exists() || receipt==path(Field::Output)? {return Err(io::Error::other(crate::i18n::tr("Use a separate new receipt path")));}}

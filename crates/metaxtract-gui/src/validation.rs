@@ -14,6 +14,7 @@ pub struct Validation {
     step: u8,
     started: Instant,
     original: Vec<u8>,
+    advanced: Option<crate::advanced_acceptance::AdvancedAcceptance>,
 }
 impl Validation {
     pub fn new(directory: PathBuf) -> Self {
@@ -22,6 +23,7 @@ impl Validation {
             step: 0,
             started: Instant::now(),
             original: vec![],
+            advanced: None,
         }
     }
 }
@@ -38,7 +40,9 @@ impl Desktop {
                     validation.step, self.status
                 )));
             }
-            if self.busy || self.scan.running() || !self.scan.queue.is_empty() {
+            if validation.step < 16
+                && (self.busy || self.scan.running() || !self.scan.queue.is_empty())
+            {
                 return Ok(false);
             }
             match validation.step {
@@ -287,7 +291,12 @@ impl Desktop {
                             "Desktop workflows changed source evidence",
                         ));
                     }
-                    return Ok(true);
+                    let advanced = validation.advanced.get_or_insert_with(|| {
+                        crate::advanced_acceptance::AdvancedAcceptance::new(
+                            validation.directory.clone(),
+                        )
+                    });
+                    return advanced.poll(self, ctx);
                 }
             }
             validation.step += 1;
@@ -295,12 +304,27 @@ impl Desktop {
         })();
         match outcome {
             Ok(false) => self.validation = Some(validation),
-            result => {
+            mut result => {
+                let advanced = validation
+                    .advanced
+                    .as_ref()
+                    .map(crate::advanced_acceptance::AdvancedAcceptance::receipt);
+                if let Some(receipt) = &advanced
+                    && let Err(error) = metaxtract_app::workflows::write_json(
+                        &validation.directory.join("desktop-advanced.json"),
+                        receipt,
+                    )
+                {
+                    eprintln!("Advanced desktop verification report: {error}");
+                    result = Err(error);
+                }
                 let value = match result {
                     Ok(true) => {
-                        serde_json::json!({"ok":true,"open_scan_search_inspect_analyze_export":true,"source_preserved":true,"sanitized_copy":true,"incremental_rescan":true,"monitor_start_pause_resume_stop":true,"rendered_frame":"desktop-frame.ppm","acceptance_mode":"automated_native_gui; not manual usability review"})
+                        serde_json::json!({"ok":true,"open_scan_search_inspect_analyze_export":true,"source_preserved":true,"sanitized_copy":true,"incremental_rescan":true,"monitor_start_pause_resume_stop":true,"rendered_frame":"desktop-frame.ppm","acceptance_mode":"automated_native_gui; not manual usability review","advanced_acceptance":advanced})
                     }
-                    Err(e) => serde_json::json!({"ok":false,"error":e.to_string()}),
+                    Err(e) => {
+                        serde_json::json!({"ok":false,"error":e.to_string(),"advanced_acceptance":advanced})
+                    }
                     _ => unreachable!(),
                 };
                 if let Err(e) = metaxtract_app::workflows::write_json(

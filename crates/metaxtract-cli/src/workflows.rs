@@ -9,7 +9,7 @@ fn invalid(message: &str) -> io::Error {
 fn value(v: impl serde::Serialize) -> io::Result<Value> {
     serde_json::to_value(v).map_err(io::Error::other)
 }
-fn query(args: &Args, scan: &str) -> io::Result<s::SearchQuery> {
+pub(crate) fn query(args: &Args, scan: &str) -> io::Result<s::SearchQuery> {
     let mut q = a::search::parse(scan, &args.flag("query").unwrap_or_default())?;
     q.records.order = match args.flag("order").as_deref().unwrap_or("path") {
         "path" => s::RecordOrder::Path,
@@ -59,6 +59,29 @@ fn trust(args: &Args) -> io::Result<Option<String>> {
 }
 pub fn run(args: &Args) -> io::Result<Value> {
     match args.word(0)?.as_str() {
+        "sanitize-batch" => crate::batch_cli::run(args),
+        "c2pa" => {
+            let case_path = args
+                .flag_path("case")
+                .ok_or_else(|| invalid("c2pa verify requires --case PATH"))?;
+            let case = app::open_case(&case_path, true)?;
+            let mut request = app::c2pa::C2paRequest::new(args.path(2)?);
+            request.original = args.flag_path("original");
+            request.trust_pem = args.flag_path("trust-roots");
+            request.policy_id = args.flag("policy-id");
+            request.evaluation_time_unix = args
+                .flag("verification-time")
+                .map(|v| {
+                    v.parse::<i64>()
+                        .map_err(|_| invalid("invalid C2PA verification time"))
+                })
+                .transpose()?;
+            value(app::c2pa::assess_and_store(
+                &case,
+                &request,
+                app::core::scan::ScanControl::new(),
+            )?)
+        }
         "watch" => {
             let case_path = args
                 .flag_path("case")
@@ -99,24 +122,32 @@ pub fn run(args: &Args) -> io::Result<Value> {
                 std::thread::sleep(std::time::Duration::from_millis(interval));
                 monitor.poll(&control)?;
                 let batch = monitor.drain();
+                if args.flags.contains_key("progress") {
+                    eprintln!(
+                        "{}",
+                        json!({"monitor_progress":batch.progress,"coverage_complete":batch.coverage_complete,"coverage_reasons":batch.coverage_reasons})
+                    );
+                }
                 count += 1;
                 if batch.full_rescan_required || !batch.changes.is_empty() {
                     request.baseline = Some(outcome.scan_id.clone());
                     outcome =
                         app::scan::run(&request, app::core::scan::ScanControl::new(), |_| Ok(()))?;
                     scanned += 1;
-                    eprintln!(
-                        "Directory changes verified; scan {} completed",
-                        outcome.scan_id
-                    );
+                    let reason = if batch.changes.is_empty() {
+                        "Monitoring coverage reconciled"
+                    } else {
+                        "Directory changes verified"
+                    };
+                    eprintln!("{reason}; scan {} completed", outcome.scan_id);
                 }
                 if polls.is_some_and(|limit| count >= limit) {
                     break;
                 }
             }
-            let coverage = monitor.drain().coverage_complete;
+            let final_batch = monitor.drain();
             Ok(
-                json!({"polls":count,"scans":scanned,"coverage_complete":coverage,"last_scan":outcome.scan_id}),
+                json!({"polls":count,"scans":scanned,"coverage_complete":final_batch.coverage_complete,"coverage_reasons":final_batch.coverage_reasons,"progress":final_batch.progress,"last_scan":outcome.scan_id}),
             )
         }
         "sanitize" => {
@@ -171,7 +202,21 @@ pub fn run(args: &Args) -> io::Result<Value> {
             let record = case
                 .record(id)?
                 .ok_or_else(|| invalid("record not found"))?;
-            value(app::preview::load(&record, &args.path(3)?)?)
+            let page = args
+                .flag("page")
+                .map(|value| {
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| invalid("invalid one-based page"))
+                })
+                .transpose()?
+                .unwrap_or(1);
+            value(app::preview::load_page(
+                &record,
+                &args.path(3)?,
+                page,
+                app::core::scan::ScanControl::new(),
+            )?)
         }
         "search" => {
             let case = app::open_case(&args.path(1)?, args.flags.contains_key("save"))?;
@@ -238,6 +283,12 @@ pub fn run(args: &Args) -> io::Result<Value> {
                 &args.flag("analyst").unwrap_or_default(),
             )?;
             options.redaction = w::profile(args.flag_path("profile").as_deref(), false)?;
+            options.language = match args.flag("language").as_deref().unwrap_or("bilingual") {
+                "en" => a::reporting::ReportLanguage::English,
+                "ko" => a::reporting::ReportLanguage::Korean,
+                "bilingual" => a::reporting::ReportLanguage::Bilingual,
+                _ => return Err(invalid("report language must be en, ko or bilingual")),
+            };
             options.expected_anchor = args
                 .flag_path("trusted-anchor")
                 .map(|p| w::read_json(&p))
@@ -365,12 +416,62 @@ pub fn run(args: &Args) -> io::Result<Value> {
         "analyze" => {
             let case = app::open_case(&args.path(1)?, false)?;
             let q = query(args, &args.word(2)?)?;
+            if args.flag("view").as_deref() == Some("relationships") {
+                use a::disk_relationships::{Focus, IndexControl, IndexLimits, build_index};
+                if args.flags.contains_key("focus-record") && args.flags.contains_key("focus-group")
+                {
+                    return Err(invalid("choose a record or group focus"));
+                }
+                let focus = if let Some(value) = args.flag("focus-record") {
+                    Focus::Record(
+                        value
+                            .parse()
+                            .map_err(|_| invalid("invalid relationship record id"))?,
+                    )
+                } else if let Some(value) = args.flag("focus-group") {
+                    Focus::Group(
+                        value
+                            .parse()
+                            .map_err(|_| invalid("invalid relationship group id"))?,
+                    )
+                } else {
+                    Focus::All
+                };
+                let offset = args
+                    .flag("offset")
+                    .map(|v| {
+                        v.parse::<u64>()
+                            .map_err(|_| invalid("invalid relationship offset"))
+                    })
+                    .transpose()?
+                    .unwrap_or(0);
+                let limit = args
+                    .flag("limit")
+                    .map(|v| {
+                        v.parse::<usize>()
+                            .map_err(|_| invalid("invalid relationship display limit"))
+                    })
+                    .transpose()?
+                    .unwrap_or(200);
+                let index = build_index(&case, &q, &IndexControl::new(), IndexLimits::default())?;
+                return value(index.neighborhood(focus, offset, limit)?);
+            }
             let records = app::collect(&case, &q)?;
             let limits = a::AnalysisLimits::default();
             match args.flag("view").as_deref().unwrap_or("dashboard") {
                 "relationships" => value(a::relationships::build(&records, limits)?),
                 "c2pa" => value(a::c2pa::extract(&records, limits)?),
                 "signatures" => value(a::pdf_signatures::assess(&records, limits)?),
+                "revisions" => value(a::pdf_revisions::assess(&records, limits)?),
+                "verification" => value(
+                    records
+                        .iter()
+                        .enumerate()
+                        .map(|(index, record)| {
+                            a::advanced_verification::assess(record, index as u64 + 1, None, limits)
+                        })
+                        .collect::<io::Result<Vec<_>>>()?,
+                ),
                 "timeline" => value(a::provenance::timeline(&records, limits)?),
                 "locations" => {
                     let result = a::geo::location_analysis(&records, limits)?;

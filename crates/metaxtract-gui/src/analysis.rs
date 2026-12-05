@@ -16,6 +16,7 @@ pub struct AnalysisUi {
     pub(crate) evolution: crate::evolution::EvolutionUi,
     pub(crate) c2pa: crate::c2pa::C2paUi,
     pub(crate) signatures: crate::pdf_signatures::SignaturesUi,
+    pub(crate) revisions: crate::pdf_revisions::RevisionsUi,
     pub(crate) relationships: crate::relationships::RelationshipsUi,
     pub(crate) findings: crate::finding_review::FindingsUi,
     pub(crate) pair: crate::duplicate_review::PairUi,
@@ -46,6 +47,7 @@ impl Default for AnalysisUi {
             evolution: Default::default(),
             relationships: Default::default(),
             signatures: Default::default(),
+            revisions: Default::default(),
             c2pa: Default::default(),
             findings: Default::default(),
             pair: Default::default(),
@@ -142,6 +144,10 @@ impl Desktop {
             let mut options = app::workflows::report_options(crate::i18n::tr("Case analysis"), "")?;
             options.cluster_radius_meters = self.analysis.radius;
             options.track_groups = self.analysis.groups.clone();
+            options.language = match crate::i18n::language() {
+                crate::i18n::Language::English => a::reporting::ReportLanguage::English,
+                crate::i18n::Language::Korean => a::reporting::ReportLanguage::Korean,
+            };
             Ok((query, options))
         })();
         match result {
@@ -227,6 +233,7 @@ impl Desktop {
                 crate::i18n::tr("Changes across scans"),
                 crate::i18n::tr("PDF signatures"),
                 crate::i18n::tr("Content Credentials (C2PA)"),
+                crate::i18n::tr("PDF internal revisions"),
             ]
             .into_iter()
             .enumerate()
@@ -272,6 +279,10 @@ impl Desktop {
                     ui.label(crate::i18n::tr("Unavailable for older/imported scans"));
                 }
             });
+        }
+        if self.analysis.view == 9 {
+            self.revisions_view(ui);
+            return;
         }
         if self.analysis.view == 8 {
             self.c2pa_view(ui);

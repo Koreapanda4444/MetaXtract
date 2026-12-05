@@ -47,15 +47,52 @@ impl Args {
                     "pdf-verification-time",
                 ],
             ),
-            "watch" => (2, 2, &["case", "interval-ms", "polls", "include-hidden"]),
+            "watch" => (
+                2,
+                2,
+                &["case", "interval-ms", "polls", "include-hidden", "progress"],
+            ),
             "sanitize" => (3, 3, &["allow-signature-invalidation", "remove"]),
+            "sanitize-batch" => match self.word(1)?.as_str() {
+                "create" => (
+                    4,
+                    10004,
+                    &[
+                        "folder",
+                        "case",
+                        "scan",
+                        "source-root",
+                        "query",
+                        "order",
+                        "suffix",
+                        "collision",
+                        "remove",
+                        "allow-signature-invalidation",
+                    ],
+                ),
+                "run" | "resume" => (3, 3, &["retry-failed", "stop-after-files", "progress"]),
+                "status" => (3, 3, &[]),
+                _ => return Err(invalid("unknown sanitize-batch command")),
+            },
+            "c2pa" if self.word(1)? == "verify" => (
+                3,
+                3,
+                &[
+                    "case",
+                    "original",
+                    "trust-roots",
+                    "policy-id",
+                    "verification-time",
+                ],
+            ),
             "verify" => (2, 2, &[]),
             "verify-originals" => (4, 4, &["query", "order"]),
             "export-evidence" => (5, 5, &["query", "order"]),
             "verify-evidence" => (2, 2, &[]),
             "doctor" | "diagnostics" => (1, 1, &["case"]),
             "cache" if self.word(1)? == "purge" => (3, 3, &[]),
-            "compare" | "preview" => (4, 4, &[]),
+            "compare" => (4, 4, &[]),
+            "preview" => (4, 4, &["page"]),
             "case" => match self.word(1)?.as_str() {
                 "create" => (3, 4, &[]),
                 "info" => (3, 3, &[]),
@@ -80,6 +117,7 @@ impl Args {
                     "order",
                     "title",
                     "analyst",
+                    "language",
                     "profile",
                     "trusted-anchor",
                     "baseline",
@@ -103,7 +141,18 @@ impl Args {
             "analyze" => (
                 3,
                 3,
-                &["query", "order", "view", "threshold", "format", "output"],
+                &[
+                    "query",
+                    "order",
+                    "view",
+                    "threshold",
+                    "format",
+                    "output",
+                    "focus-record",
+                    "focus-group",
+                    "offset",
+                    "limit",
+                ],
             ),
             _ => return Err(invalid("unknown command; use --help")),
         };
@@ -121,6 +170,7 @@ impl Args {
                 "password-stdin",
                 "pdf-password-stdin",
                 "allow-signature-invalidation",
+                "retry-failed",
                 "include-hidden",
                 "decode-previews",
             ]
@@ -138,6 +188,11 @@ impl Args {
                 "public-key",
                 "receipt",
                 "output",
+                "folder",
+                "source-root",
+                "original",
+                "trust-roots",
+                "pdf-trust-roots",
             ]
             .contains(&name.as_str())
                 && value.to_str().is_none()
@@ -145,11 +200,22 @@ impl Args {
                 return Err(invalid("option requires UTF-8 text"));
             }
         }
-        if self.flags.contains_key("scan") != self.flags.contains_key("resume") {
+        if matches!(self.word(0)?.as_str(), "scan" | "rescan")
+            && self.flags.contains_key("scan") != self.flags.contains_key("resume")
+        {
             return Err(invalid("--scan and --resume must be supplied together"));
         }
         if self.word(0)? == "analyze" {
             let view = self.flag("view").unwrap_or_else(|| "dashboard".into());
+            if ["focus-record", "focus-group", "offset", "limit"]
+                .iter()
+                .any(|key| self.flags.contains_key(*key))
+                && view != "relationships"
+            {
+                return Err(invalid(
+                    "relationship focus and paging options require --view relationships",
+                ));
+            }
             if self.flags.contains_key("threshold") && view != "similar" {
                 return Err(invalid("--threshold requires --view similar"));
             }
@@ -184,6 +250,7 @@ impl Args {
                     "password-stdin",
                     "pdf-password-stdin",
                     "allow-signature-invalidation",
+                    "retry-failed",
                     "include-hidden",
                     "decode-previews",
                 ]

@@ -172,6 +172,16 @@ impl Desktop {
         work: impl FnOnce() -> io::Result<T> + Send + 'static,
         apply: impl FnOnce(&mut Desktop, T) + Send + 'static,
     ) {
+        self.task_with_failure(ctx, label, work, apply, |_, _| {});
+    }
+    pub(crate) fn task_with_failure<T: Send + 'static>(
+        &mut self,
+        ctx: &egui::Context,
+        label: &str,
+        work: impl FnOnce() -> io::Result<T> + Send + 'static,
+        apply: impl FnOnce(&mut Desktop, T) + Send + 'static,
+        failure: impl FnOnce(&mut Desktop, String) + Clone + Send + 'static,
+    ) {
         if self.busy {
             self.status = crate::i18n::tr("Finish the current operation first.").into();
             return;
@@ -183,6 +193,7 @@ impl Desktop {
         let started = std::time::Instant::now();
         let sender = self.sender.clone();
         let context = ctx.clone();
+        let failure_on_spawn = failure.clone();
         if let Err(e) = std::thread::Builder::new()
             .name("metaxtract-desktop".into())
             .spawn(move || {
@@ -192,6 +203,7 @@ impl Desktop {
                     if ticket != (app.case_generation, app.active_scan.clone()) {
                         app.notifications.finish(task_id, Some("View context changed. The background operation finished; review its saved output before retrying.".into()), started.elapsed());
                         app.analysis.metrics_loaded = false;
+                        failure(app,"View context changed; reopen the saved job to verify its result.".into());
                         return;
                     }
                     app.notifications.finish(
@@ -208,7 +220,7 @@ impl Desktop {
                                     .push(app.status.clone(), String::new(), false);
                             }
                         }
-                        Err(e) => app.status = e.to_string(),
+                        Err(e) => { app.status = e.to_string(); failure(app,e.to_string()); },
                     }
                 }));
                 context.request_repaint();
@@ -218,6 +230,7 @@ impl Desktop {
             self.notifications
                 .finish(task_id, Some(e.to_string()), started.elapsed());
             self.status = e.to_string();
+            failure_on_spawn(self,e.to_string());
         }
     }
     pub fn loaded(
@@ -294,6 +307,10 @@ impl Desktop {
         if paths.is_empty() {
             return;
         }
+        if let Purpose::Batch(field) = purpose {
+            self.batch_selected(ctx, field, paths);
+            return;
+        }
         if matches!(purpose, Purpose::Quick) {
             if self.temporary_session.is_some() && !self.session_ui.discard_once {
                 self.session_ui.pending = Some((purpose, paths));
@@ -328,6 +345,8 @@ impl Desktop {
             Purpose::Kml => self.export_geo(ctx, path, true),
             Purpose::Preview => self.load_preview(ctx, path),
             Purpose::PdfTrustRoots => self.scan.pdf_trust_roots = Some(path),
+            Purpose::C2pa(field) => self.c2pa_selected(field, path),
+            Purpose::Batch(field) => self.batch_selected(ctx, field, vec![path]),
             Purpose::Csv => self.export_selection(ctx, path, true),
             Purpose::Jsonl => self.export_selection(ctx, path, false),
             Purpose::Quick => self.quick_analysis(ctx, path),

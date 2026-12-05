@@ -25,6 +25,8 @@ pub struct WatchUi {
     pub baseline: Option<String>,
     pub coverage_complete: bool,
     pub latest_changes: usize,
+    pub progress: app::core::scan::MonitorProgress,
+    pub coverage_reasons: Vec<String>,
     commands: mpsc::Sender<Command>,
     batches: mpsc::Receiver<io::Result<ChangeBatch>>,
     control: ScanControl,
@@ -94,6 +96,8 @@ impl WatchUi {
             baseline: None,
             coverage_complete: false,
             latest_changes: 0,
+            progress: Default::default(),
+            coverage_reasons: Vec::new(),
             commands,
             batches,
             control,
@@ -113,6 +117,8 @@ impl WatchUi {
                 Ok(Ok(batch)) => {
                     self.coverage_complete = batch.coverage_complete;
                     self.latest_changes = batch.changes.len();
+                    self.progress = batch.progress;
+                    self.coverage_reasons = batch.coverage_reasons;
                     self.pending |= batch.full_rescan_required || !batch.changes.is_empty();
                 }
                 Ok(Err(error)) => return Err(error),
