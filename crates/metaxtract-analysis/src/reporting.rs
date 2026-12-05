@@ -109,6 +109,8 @@ pub struct InvestigationReport {
     pub redaction_profile: Option<String>,
     pub coverage: ReportCoverage,
     pub records: Vec<ReportRecord>,
+    #[serde(default)]
+    pub advanced_verification: Vec<crate::advanced_verification::AdvancedVerification>,
     pub timeline: Vec<provenance::TimelineEvent>,
     pub exact_duplicates: Vec<duplicates::ExactGroup>,
     pub visually_similar: Vec<duplicates::SimilarityMatch>,
@@ -219,6 +221,7 @@ pub fn build_report(
         }
     }
     let mut records = vec![];
+    let mut advanced_verification = vec![];
     let mut analyzed = vec![];
     let mut visual = vec![];
     let mut visual_unavailable = vec![];
@@ -286,6 +289,17 @@ pub fn build_report(
             }
         }
         visual.extend(previews);
+        let advanced = crate::advanced_verification::assess(
+            &record,
+            ordinal,
+            options.redaction.as_ref(),
+            limits,
+        )?;
+        if advanced.has_evidence() {
+            retained_bytes =
+                retained_bytes.saturating_add(crate::encoded_size(&advanced, limits.max_bytes)?);
+            advanced_verification.push(advanced);
+        }
         let presentation = ReportRecord {
             ordinal,
             path: record.source.path.clone(),
@@ -410,6 +424,7 @@ pub fn build_report(
         tracks,
         coverage,
         records,
+        advanced_verification,
         comparison,
         limitations,
     };
@@ -498,6 +513,108 @@ pub fn write_report(
         signature,
     })
 }
+fn write_advanced_tables(
+    w: &mut impl Write,
+    language: ReportLanguage,
+    advanced: &crate::advanced_verification::AdvancedVerification,
+) -> io::Result<()> {
+    let e = geo::escape_xml;
+    let t = |en: &str, kr: &str| e(&language.text(en, kr));
+    if !advanced.pdf_signatures.is_empty() {
+        write!(
+            w,
+            "<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>",
+            t("PDF signature", "PDF 서명"),
+            t("Integrity", "무결성"),
+            t("Declared applied revision", "선언 범위의 적용 리비전"),
+            t("Bytes after signed range", "서명 범위 뒤 바이트"),
+            t("Certificate path", "인증서 경로")
+        )?;
+        for signature in &advanced.pdf_signatures {
+            write!(
+                w,
+                "<tr><td>{}</td><td>{}</td><td>{}<br>{}</td><td>{}</td><td>{}<br>{}</td></tr>",
+                e(&signature.assessment.signature),
+                e(&signature.assessment.integrity),
+                signature
+                    .applied_revision
+                    .map(|n| n.to_string())
+                    .unwrap_or_else(|| t("Unverified", "미검증")),
+                e(&signature.applied_revision_status),
+                signature
+                    .assessment
+                    .unsigned_tail_bytes
+                    .map(|n| n.to_string())
+                    .unwrap_or_else(|| t("Unknown", "미확인")),
+                e(&format!("{:?}", signature.assessment.certificate_path)),
+                e(&signature.assessment.certificate_detail)
+            )?;
+        }
+        write!(w, "</table>")?;
+    }
+    for credential in &advanced.c2pa {
+        write!(
+            w,
+            "<table><tr><th>{}</th><th>{}</th></tr>",
+            t("C2PA check", "C2PA 검사"),
+            t("Evaluator state", "검증 상태")
+        )?;
+        for (en, kr, state) in [
+            ("Signature", "서명", &credential.signature_integrity),
+            ("Assertions", "Assertion", &credential.assertion_integrity),
+            (
+                "Original content binding",
+                "원본 내용 결합",
+                &credential.content_binding,
+            ),
+            (
+                "Explicit certificate trust policy",
+                "명시적 인증서 신뢰 정책",
+                &credential.certificate_trust,
+            ),
+            (
+                "Ingredient integrity",
+                "재료 무결성",
+                &credential.ingredient_integrity,
+            ),
+            (
+                "Provenance references",
+                "출처 참조",
+                &credential.provenance_integrity,
+            ),
+        ] {
+            write!(w, "<tr><td>{}</td><td>{}</td></tr>", t(en, kr), e(state))?;
+        }
+        write!(w, "</table>")?;
+    }
+    for history in &advanced.pdf_revisions {
+        write!(
+            w,
+            "<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>",
+            t("PDF revision (0 = latest)", "PDF 리비전 (0 = 최신)"),
+            t("Cross-reference offset", "교차 참조 오프셋"),
+            t("Snapshot scope", "스냅샷 상태"),
+            t("Retained fields", "보존 필드"),
+            t("Changes from previous", "이전 리비전과의 변화")
+        )?;
+        for revision in &history.revisions {
+            write!(
+                w,
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                revision.index,
+                revision
+                    .xref_offset
+                    .map(|n| n.to_string())
+                    .unwrap_or_else(|| t("Unknown", "미확인")),
+                e(&revision.snapshot_status),
+                revision.fields.len(),
+                revision.changes_from_previous.len()
+            )?;
+        }
+        write!(w, "</table>")?;
+    }
+    Ok(())
+}
 fn write_html(report: &InvestigationReport, w: &mut impl Write) -> io::Result<()> {
     let e = geo::escape_xml;
     let t = |en: &str, kr: &str| e(&report.language.text(en, kr));
@@ -552,11 +669,58 @@ fn write_html(report: &InvestigationReport, w: &mut impl Write) -> io::Result<()
         "<h2>{}</h2>",
         t("Evidence records and findings", "증거 레코드와 발견 사항")
     )?;
+    for advanced in &report.advanced_verification {
+        write!(
+            w,
+            "<h2>{}: {}</h2><p>{}</p>",
+            t("Advanced verification", "고급 검증"),
+            e(&advanced.source.to_string()),
+            e(&advanced.interpretation_scope)
+        )?;
+        write!(
+            w,
+            "<p><a href=\"#record-{}\">{}</a></p>",
+            advanced.record_ordinal,
+            t(
+                "Raw metadata and supporting observation IDs",
+                "원시 메타데이터와 근거 관찰값 ID"
+            )
+        )?;
+        write_advanced_tables(w, report.language, advanced)?;
+        for (en, kr, value) in [
+            (
+                "PDF signatures, applied revisions and unsigned changes",
+                "PDF 서명·적용 리비전·서명 이후 변경",
+                serde_json::to_value(&advanced.pdf_signatures),
+            ),
+            (
+                "C2PA signature, assertions, binding, explicit trust and provenance",
+                "C2PA 서명·assertion·내용 결합·명시적 신뢰·출처 관계",
+                serde_json::to_value(&advanced.c2pa),
+            ),
+            (
+                "PDF internal revision metadata changes",
+                "PDF 내부 리비전의 메타데이터 변화",
+                serde_json::to_value(&advanced.pdf_revisions),
+            ),
+        ] {
+            write!(
+                w,
+                "<h3>{}</h3><pre>{}</pre>",
+                t(en, kr),
+                e(
+                    &serde_json::to_string_pretty(&value.map_err(io::Error::other)?)
+                        .map_err(io::Error::other)?
+                )
+            )?;
+        }
+    }
     for record in &report.records {
         let path = record.path.to_string();
         write!(
             w,
-            "<h3>{}. {}</h3><table><tr><th>{}</th><th>{}</th><th>{}</th></tr>",
+            "<h3 id=\"record-{}\">{}. {}</h3><table><tr><th>{}</th><th>{}</th><th>{}</th></tr>",
+            record.ordinal,
             record.ordinal,
             e(&path),
             t("Rule / severity", "규칙 / 심각도"),

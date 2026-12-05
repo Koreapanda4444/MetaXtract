@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod advanced_verification;
 pub mod associations;
 pub mod c2pa;
 pub mod diff;

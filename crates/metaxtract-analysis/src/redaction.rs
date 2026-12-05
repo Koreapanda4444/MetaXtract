@@ -139,6 +139,26 @@ fn selected_observation(selector: &Selector, o: &MetadataObservation) -> bool {
         _ => false,
     }
 }
+fn historical_selection(selector: &Selector, path: &str) -> bool {
+    let leaf = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    match selector {
+        Selector::Privacy => privacy_name(&leaf) || path.starts_with("xmp/"),
+        Selector::RawName(name) => leaf == name.to_ascii_lowercase(),
+        Selector::RawNamespacePrefix(prefix) => {
+            let namespace = if path.starts_with("info/") {
+                "pdf.info"
+            } else if path.starts_with("xmp/") {
+                "pdf.xmp"
+            } else if path.starts_with("attachments/") {
+                "pdf.attachment"
+            } else {
+                return false;
+            };
+            namespace.starts_with(prefix)
+        }
+        _ => false,
+    }
+}
 fn merge<K: Ord>(
     map: &mut BTreeMap<K, RedactionAction>,
     key: K,
@@ -196,13 +216,50 @@ pub fn preview(
     let mut observations = BTreeMap::new();
     let mut keys = BTreeMap::new();
     let mut work = 0usize;
+    let mut historical_paths: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for o in &record.observations {
+        if o.tag.namespace.starts_with("pdf.history.revision")
+            && o.tag.name.as_deref() == Some("history_field_path")
+            && let RawValue::Text(value) = o.interpreted_value.as_ref().unwrap_or(&o.raw_value)
+            && value.lossless
+        {
+            historical_paths
+                .entry(o.tag.namespace.as_str())
+                .or_default()
+                .push(value.text.as_str());
+        }
+    }
+    if profile.omit_digests {
+        for o in &record.observations {
+            let name = field(o);
+            if (o.tag.namespace.starts_with("pdf.signature")
+                || o.tag.namespace.starts_with("c2pa."))
+                && (name.contains("digest")
+                    || name.contains("sha256")
+                    || name.contains("fingerprint"))
+            {
+                observations.insert(o.id, RedactionAction::Remove);
+            }
+        }
+    }
     for rule in &profile.rules {
         for o in &record.observations {
             work += 1;
             if work > limits.max_comparisons {
                 return Err(invalid("redaction comparison budget exceeded"));
             }
-            if selected_observation(&rule.selector, o) {
+            if selected_observation(&rule.selector, o)
+                || historical_paths
+                    .get(o.tag.namespace.as_str())
+                    .is_some_and(|paths| {
+                        paths
+                            .iter()
+                            .any(|path| historical_selection(&rule.selector, path))
+                    })
+                || matches!(&rule.selector, Selector::Privacy)
+                    && o.tag.namespace.starts_with("pdf.signature")
+                    && (field(o).contains("subject") || field(o).contains("issuer"))
+            {
                 merge(&mut observations, o.id, &rule.action)?;
             }
         }
