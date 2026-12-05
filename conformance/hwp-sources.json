@@ -1,0 +1,61 @@
+{
+  "checked": "2026-12-05",
+  "notice": "No downloaded document bytes or personal metadata are redistributed. Tests committed in native-hwp.json are independently generated fictional inputs. Source documents were downloaded only for local validation. Repository license indicates permitted use; document-specific personal-content clearance has not been asserted.",
+  "sources": [
+    {
+      "filename": "hwplib-blank.hwp",
+      "url": "https://raw.githubusercontent.com/neolord0/hwplib/db5269ff723e88626403e3f2b7335ef77213b4f9/sample_hwp/basic/blank.hwp",
+      "license": "Apache-2.0",
+      "license_url": "https://github.com/neolord0/hwplib/blob/db5269ff723e88626403e3f2b7335ef77213b4f9/license.txt",
+      "sha256": "08550eb806392423df94d3ad39fd3cc031fa25f13aeb458f0f1382553800cb02",
+      "size_bytes": 14848,
+      "observed_version": "5.0.3.4",
+      "parser_status": 0,
+      "redistributed": false
+    },
+    {
+      "filename": "hwplib-ole.hwp",
+      "url": "https://raw.githubusercontent.com/neolord0/hwplib/db5269ff723e88626403e3f2b7335ef77213b4f9/sample_hwp/basic/ole.hwp",
+      "license": "Apache-2.0",
+      "license_url": "https://github.com/neolord0/hwplib/blob/db5269ff723e88626403e3f2b7335ef77213b4f9/license.txt",
+      "sha256": "7d1d13854d1d6472c8cc1cb744329114f6b9dff267678541be5789ccfc97b3de",
+      "size_bytes": 238080,
+      "observed_version": "5.0.3.4",
+      "parser_status": 0,
+      "redistributed": false
+    },
+    {
+      "filename": "hwpxlib-blank.hwpx",
+      "url": "https://raw.githubusercontent.com/neolord0/hwpxlib/5c41a49b6af635cc2e9fa36f3b85f737e69ffb2b/testFile/tool/blank.hwpx",
+      "license": "Apache-2.0",
+      "license_url": "https://github.com/neolord0/hwpxlib/blob/5c41a49b6af635cc2e9fa36f3b85f737e69ffb2b/license.txt",
+      "sha256": "d28f55cd622b6d0cade2d8ae3b5d53f1ed5c4154289e463a4c390d9be157aa6d",
+      "size_bytes": 6397,
+      "observed_version": "5.0.5.0 / XML1.4",
+      "parser_status": 0,
+      "redistributed": false
+    },
+    {
+      "filename": "hwpxlib-SimpleOLE.hwpx",
+      "url": "https://raw.githubusercontent.com/neolord0/hwpxlib/5c41a49b6af635cc2e9fa36f3b85f737e69ffb2b/testFile/reader_writer/SimpleOLE.hwpx",
+      "license": "Apache-2.0",
+      "license_url": "https://github.com/neolord0/hwpxlib/blob/5c41a49b6af635cc2e9fa36f3b85f737e69ffb2b/license.txt",
+      "sha256": "bc4a762086e19eee05b14f7288e1443bc948a22ac8837d710c1cefa9f074a8b1",
+      "size_bytes": 35177,
+      "observed_version": "5.0.5.0 / XML1.4",
+      "parser_status": 0,
+      "redistributed": false
+    },
+    {
+      "filename": "hancom-format-5.0-r1.3.hwp",
+      "url": "https://cdn.hancom.com/link/docs/한글문서파일형식_5.0_revision1.3.hwp",
+      "license": "Hancom open specification: original unmodified copies only; attribution required",
+      "license_url": "https://www.hancom.com/support/downloadCenter/hwpOwpml",
+      "sha256": "f21edf2138e134702366f2fb6a2ab082b05c6dcb42216ec4fa2575ed292efd1d",
+      "size_bytes": 342528,
+      "observed_version": "5.1.0.1",
+      "parser_status": 7,
+      "redistributed": false
+    }
+  ]
+}

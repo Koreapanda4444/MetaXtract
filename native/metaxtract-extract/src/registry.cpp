@@ -24,6 +24,7 @@ std::unique_ptr<Parser> pdf_metadata_parser();
 std::unique_ptr<Parser> pdf_security_parser();
 std::unique_ptr<Parser> pdf_preview_parser();
 std::unique_ptr<Parser> document_package_parser();
+std::unique_ptr<Parser> document_hwpx_parser();
 std::unique_ptr<Parser> document_preview_parser();
 std::unique_ptr<Parser> document_ole_parser();
 std::unique_ptr<Parser> email_mime_parser();
@@ -77,6 +78,7 @@ const ParserRegistry& default_registry() noexcept {
         result.add(pdf_security_parser());
         result.add(pdf_preview_parser());
         result.add(document_package_parser());
+        result.add(document_hwpx_parser());
         result.add(document_preview_parser());
         result.add(document_ole_parser());
         result.add(email_mime_parser());

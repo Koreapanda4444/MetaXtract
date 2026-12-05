@@ -84,6 +84,7 @@ pub(crate) fn selected_parsers(bytes: &[u8], name: &[u8]) -> Vec<&'static str> {
     }
     if bytes.starts_with(b"PK") {
         result.push("document.package");
+        result.push("document.hwpx");
         result.push("formats.resource");
     }
     if bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") {

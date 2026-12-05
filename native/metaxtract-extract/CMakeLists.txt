@@ -48,6 +48,7 @@ add_library(metaxtract_extract STATIC
   src/documents.cpp
   src/text.cpp
   src/ole.cpp
+  src/hwp.cpp
   src/ole_properties.cpp
   src/ole_legacy.cpp
   src/mime.cpp

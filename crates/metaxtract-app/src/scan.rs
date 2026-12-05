@@ -73,6 +73,16 @@ fn invalid(s: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, s)
 }
 pub fn analyze_record(record: &mut ExtractionRecord) -> io::Result<()> {
+    for (family, mime, namespace) in [
+        ("HWP", "application/x-hwp", "document.ole"),
+        ("HWPX", "application/hwp+zip", "document.hwpx"),
+    ] {
+        if record.observations.iter().any(|o| o.tag.namespace == namespace
+            && o.tag.name.as_deref() == Some("validated_document_family")
+            && matches!(o.interpreted_value.as_ref().unwrap_or(&o.raw_value), RawValue::Text(t) if t.lossless && t.text == family)) {
+            record.source.detected_media_type = Some(mime.into());
+        }
+    }
     if record.source.detected_media_type.is_none()
         && record.observations.iter().any(|o| {
             o.provenance.parser.id == "c2pa.manifest"

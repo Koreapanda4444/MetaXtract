@@ -9,7 +9,19 @@ namespace {
 std::string property_label(const std::span<const std::uint8_t> guid, const std::uint32_t id) {
     constexpr std::string_view summary("\xe0\x85\x9f\xf2\xf9\x4f\x68\x10\xab\x91\x08\x00\x2b\x27\xb3\xd9", 16);
     constexpr std::string_view document("\x02\xd5\xcd\xd5\x9c\x2e\x1b\x10\x93\x97\x08\x00\x2b\x2c\xf9\xae", 16);
+    constexpr std::string_view hwp("\x60\xb6\xa2\x9f\x61\x10\xd4\x11\xb4\xc6\x00\x60\x97\xc0\x9d\x8c", 16);
     if (id == 1) { return "code_page"; }
+    if (starts(guid, hwp)) {
+        // Hancom HWP 5.0 rev.1.3 section 3.2.4, table 7.
+        switch (id) {
+        case 2: return "title"; case 3: return "subject"; case 4: return "author";
+        case 5: return "keywords"; case 6: return "comments"; case 8: return "last_saved_by";
+        case 9: return "revision_number"; case 11: return "last_printed_filetime";
+        case 12: return "created_filetime"; case 13: return "last_saved_filetime";
+        case 14: return "page_count"; case 20: return "date_string"; case 21: return "paragraph_count";
+        default: break;
+        }
+    }
     if (starts(guid, summary)) {
         static constexpr const char* labels[] = {"dictionary","code_page","title","subject","author","keywords","comments",
             "template","last_saved_by","revision_number","editing_time_filetime","last_printed_filetime",

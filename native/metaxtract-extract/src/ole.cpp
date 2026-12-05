@@ -1,4 +1,5 @@
 #include "ole.hpp"
+#include "hwp.hpp"
 
 #include <array>
 
@@ -210,6 +211,7 @@ class Compound final {
         mini_owners.assign(mini_stream.size() / 64, 0);
     }
     std::vector<std::uint8_t> stream(const Directory& entry, const std::string& group) {
+        if (!source.context.budget().check_member_size(entry.size)) { throw Failure{ParseStatus::Internal, "OLE stream exceeds member policy", source.base}; }
         if (entry.size == 0) { return {}; }
         if (entry.size >= 4096) {
             const auto ids = chain(entry.start, fat, owners, sector_count);
@@ -235,7 +237,17 @@ public:
     ParseStatus run() {
         read_header();
         std::uint64_t macros = 0, embeddings = 0, orphans = 0, streams = 0;
-        for (std::size_t index = 1; index < directory.size(); ++index) {
+        HwpState hwp;
+        std::vector<std::size_t> order;
+        charge(2 * directory.size() * sizeof(std::size_t));
+        order.reserve(directory.size());
+        for (std::size_t index = 1; index < directory.size(); ++index) { order.push_back(index); }
+        const auto priority = [&](const std::size_t index) {
+            const auto& entry = directory[index];
+            return entry.reachable && entry.path == "/FileHeader" ? 0 : entry.reachable && entry.path == "/DocInfo" ? 1 : 2;
+        };
+        std::stable_sort(order.begin(), order.end(), [&](const auto a, const auto b) { return priority(a) < priority(b); });
+        for (const auto index : order) {
             const auto& entry = directory[index];
             if (entry.kind == 0) { continue; }
             source.entry(); source.checkpoint();
@@ -250,7 +262,17 @@ public:
                 const auto bytes = stream(entry, field.group);
                 Reader payload(source.context, bytes, field.group, packet);
                 payload.decoded("stream_payload", ValueKind::DecodedBytes, {bytes.begin(), bytes.end()}, packet, 3, "binary");
-                if (entry.name == "\5SummaryInformation" || entry.name == "\5DocumentSummaryInformation") {
+                if (entry.reachable && entry.path == "/FileHeader") {
+                    auto header = payload; header.group += ".hwp";
+                    if (hwp.recognized) { throw Failure{ParseStatus::Malformed, "Duplicate HWP FileHeader streams", 0}; }
+                    static_cast<void>(inspect_hwp_header(header, packet, hwp));
+                }
+                if (hwp.recognized && entry.reachable) {
+                    const auto parsed = inspect_hwp_stream(payload, entry.path, packet, hwp, nesting);
+                    if (parsed == ParseStatus::Malformed || status == ParseStatus::Complete) { status = parsed; }
+                }
+                if (entry.name == "\5SummaryInformation" || entry.name == "\5DocumentSummaryInformation" ||
+                    (hwp.recognized && entry.name == "\5HwpSummaryInformation")) {
                     inspect_properties(payload, packet);
                 }
                 inspect_legacy_stream(payload, entry.name, packet, nesting);
@@ -259,7 +281,7 @@ public:
                     if (status == ParseStatus::Complete) { status = ParseStatus::Unsupported; }
                 }
                 if (entry.name == "\1Ole10Native") { ++embeddings; }
-                if (starts(bytes, signature)) {
+                if (starts(bytes, signature) && !(hwp.recognized && entry.path.starts_with("/BinData/"))) {
                     ++embeddings;
                     const auto nested = inspect_compound(payload, nesting + 1);
                     if (nested == ParseStatus::Malformed || status == ParseStatus::Complete) { status = nested; }
@@ -270,6 +292,8 @@ public:
                 if (error.status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = error.status; }
             }
         }
+        const auto hwp_status = finish_hwp(source, hwp);
+        if (hwp_status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = hwp_status; }
         source.derived("stream_count", streams); source.derived("macro_marker_count", macros);
         source.derived("embedded_object_count", embeddings); source.derived("orphan_count", orphans);
         return status;
@@ -287,7 +311,7 @@ namespace metaxtract::native {
 namespace {
 class OleParser final : public Parser {
     const ParserCapability& capability() const noexcept override {
-        static const ParserCapability value{"document.ole", "OLE compound and legacy Office metadata", "1", Extract | EnumerateChildren, {"doc", "dot", "xls", "xlt", "ppt", "pps", "pot", "ole", "cfb"}};
+        static const ParserCapability value{"document.ole", "OLE compound and legacy Office metadata", "1", Extract | EnumerateChildren, {"doc", "dot", "xls", "xlt", "ppt", "pps", "pot", "ole", "cfb", "hwp"}};
         return value;
     }
     ParseStatus run(ParserContext& context) const override {
