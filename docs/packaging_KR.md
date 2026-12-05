@@ -11,8 +11,8 @@ Python·Rust·CMake·ExifTool·ffprobe나 시스템에 별도로 설치한 메�
 
 | 플랫폼 | 데스크톱 | CLI |
 |---|---|---|
-| Windows x64 | `MetaXtract.exe` | `runtime/bin/metaxtract.exe --help` |
-| Linux x64 | `./MetaXtract` | `./runtime/bin/metaxtract --help` |
+| Windows x64 | `MetaXtract.exe` | `.\MetaXtract.exe --cli --help` |
+| Linux x64 | `./MetaXtract` | `./MetaXtract --cli --help` |
 | macOS, 패키지의 아키텍처 | `MetaXtract.app` | `MetaXtract.app/Contents/MacOS/metaxtract --help` |
 
 새 사용자 소유 폴더에 압축을 푼 뒤 데스크톱을 실행하세요. Windows 10 이상용 패키지는 MSVC의
@@ -29,12 +29,17 @@ Python·Rust·CMake·ExifTool·ffprobe나 시스템에 별도로 설치한 메�
 라이브러리를 찾고 Windows는 실행 파일 옆의 DLL을 사용합니다. 분석 엔진을 위한
 환경 변수나 전역 라이브러리 설치는 필요하지 않습니다.
 
-케이스·스캔 저널·내보내기 결과·증거 파일은 애플리케이션 폴더 밖에 저장하세요.
+케이스·스캔/목록/감시/캐시 sidecar·일괄 작업 폴더·내보내기 결과·증거 파일은 앱 폴더 밖에
+저장하세요.
 패키지를 교체하기 전에는 앱과 스캔을 모두 종료합니다. 새 패키지는 별도 폴더에 풀어
 체크섬을 확인하고 기존 케이스의 사본을 열어 검증한 뒤 교체하세요. 확인이 끝날 때까지
 이전 폴더를 유지합니다. 이 포터블 패키지는 애플리케이션 폴더를 지우면 제거되며,
 외부에 저장한 케이스나 사용자 설정은 삭제하지 않습니다. 중단한 스캔은 원래 엔진의
 지문에 연결되어 있으므로 엔진이 바뀐 뒤에는 새로 스캔해야 할 수 있습니다.
+목록·감시 작업을 유지하려면 sidecar와 SQLite 보조 상태도 보존하세요. 케이스 스냅샷에
+이 외부 파일이나 일괄 작업 폴더는 들어 있지 않습니다. 업그레이드 후 일괄 사본은 작업을
+다시 열어 원본·사본 해시와 영수증부터 재확인합니다. [케이스 상태](cases_KR.md)·
+[대규모 스캔 복구](large_scans_KR.md)·[일괄 복구](batch_sanitize_KR.md)를 참고하세요.
 
 ## 구성과 원본
 
@@ -46,6 +51,13 @@ Python·Rust·CMake·ExifTool·ffprobe나 시스템에 별도로 설치한 메�
 [재배포 목록](https://learn.microsoft.com/visualstudio/releases/2026/redistribution)과
 [앱 로컬 배포](https://learn.microsoft.com/cpp/windows/choosing-a-deployment-method)를 참고하세요.
 앱 로컬 런타임의 갱신은 패키지 업데이트로 전달합니다.
+
+프로그램에 포함한 한글 매핑은 출처·해시가 고정되어 있고 별도 런타임 코덱이 필요하지
+않습니다. `licenses/native/Unicode-CP949.txt`에 Unicode License V3 고지를 포함하고 대응
+소스에는 원본 표·해시 검사 생성기·생성 표를 보존합니다. HWP·HWPX는 동봉 XML·압축
+라이브러리를 사용하며 한컴 앱이 필요하지 않습니다. 원본 명세 조건과 실제 지원 버전은
+[HWP/HWPX 안내](hwp_KR.md)에 있습니다. 저장소의 소스 라이선스만으로 다운로드한 실제
+시험 문서까지 재배포하지 않습니다. [한글 매핑 출처](korean-encodings_KR.md)도 참고하세요.
 
 대응하는 `MetaXtract-sources-<version>-<target>.tar.gz`에는 애플리케이션·빌드 원본과 실제로 사용한
 정확한 네이티브 라이브러리 원본 트리를 넣습니다. 애플리케이션 원본에는 libarchive 필터

@@ -11,8 +11,8 @@ to run the package. Keep the complete extracted folder together.
 
 | Platform | Desktop | CLI |
 |---|---|---|
-| Windows x64 | `MetaXtract.exe` | `runtime/bin/metaxtract.exe --help` |
-| Linux x64 | `./MetaXtract` | `./runtime/bin/metaxtract --help` |
+| Windows x64 | `MetaXtract.exe` | `.\MetaXtract.exe --cli --help` |
+| Linux x64 | `./MetaXtract` | `./MetaXtract --cli --help` |
 | macOS, package architecture | `MetaXtract.app` | `MetaXtract.app/Contents/MacOS/metaxtract --help` |
 
 Extract the archive into a new user-owned folder before opening the desktop. Windows 10+ packages
@@ -29,12 +29,17 @@ The worker must stay beside the CLI/GUI executable. On Unix the executables loca
 libraries through relative runtime paths; on Windows the DLLs stay beside the executables.
 No environment variable or global library installation is needed for the analysis engines.
 
-Save cases, scan journals, exports and evidence outside the application folder. Close the app and
+Save cases, scan/inventory/monitor/cache sidecars, batch-job folders, exports and evidence outside
+the application folder. Close the app and
 all scans before replacing a package. Extract an upgrade into a separate folder, verify its
 checksum and launch it against a copy of your case before replacing the old folder. Keep the old
 folder until that check succeeds. Removing the application folder uninstalls this portable
 package; it does not remove externally saved cases or per-user settings. Interrupted scans are
 bound to the original engine fingerprint and may require a fresh scan after an engine change.
+Keep inventory/monitor sidecars and SQLite auxiliary state when retaining their workflows; a case
+snapshot does not contain those external files or a separate batch job. Before resuming batch
+copies after an upgrade, reopen the job to recheck original/copy hashes and receipts. See
+[case state](cases.md), [large-scan recovery](large_scans.md) and [batch recovery](batch_sanitize.md).
 
 ## Inventory and sources
 
@@ -46,6 +51,14 @@ Windows runtime files come unmodified from the build toolchain's licensed REDIST
 see Microsoft's [redistribution list](https://learn.microsoft.com/visualstudio/releases/2026/redistribution)
 and [app-local deployment](https://learn.microsoft.com/cpp/windows/choosing-a-deployment-method).
 App-local runtime updates are delivered with package updates.
+
+The compiled Korean mapping is source-pinned and has no runtime codec dependency.
+`licenses/native/Unicode-CP949.txt` retains its Unicode License V3 notice; the corresponding
+source includes the original table, hash-checking generator and derived table. HWP/HWPX support
+uses the bundled XML/compression libraries and does not require a Hancom application. Source
+reference terms and actual supported versions are in [HWP/HWPX](hwp.md); downloaded real test
+documents are not redistributed merely because a repository has a source-code license.
+See [Korean mapping provenance](korean-encodings.md).
 
 A matching `MetaXtract-sources-<version>-<target>.tar.gz` contains application/build sources and the exact
 upstream native source trees used in the build. The application's archive includes the libarchive

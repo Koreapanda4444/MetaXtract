@@ -16,6 +16,8 @@ where identified, pinned upstream samples; passing a corpus is bounded evidence 
 | MP4/MOV, Matroska/WebM, AVI and MPEG streams | `media.structure`, `media.details`, `media.inspect`, `media.decode` | [Media corpus](../conformance/corpus/native-media-library.json): container/track claims and bounded first-frame decoding; AV1 software decoding is unavailable |
 | PDF | `pdf.metadata`, `pdf.security`, `pdf.preview` | [PDF corpus](../conformance/corpus/native-pdf-security.json): objects, revisions, security structures; detached CMS integrity is verified separately from certificate trust; preview text has font limits |
 | OOXML/ODF and legacy Office/OLE | `document.package`, `document.ole`, `document.preview` | [Document corpus](../conformance/corpus/native-documents.json), [OLE corpus](../conformance/corpus/native-ole.json): properties, parts, streams, comments; no macro execution or full rendering |
+| HWP / HWPX (OWPML package) | `document.ole`, `document.hwpx` | [HWP/HWPX scope](hwp.md): HWP 5.0 record/summary subset and validated HWPX XML/package metadata; protected content, full rendering and editing excluded |
+| C2PA carriers and standalone stores | `c2pa.manifest` | [C2PA scope](c2pa.md): JPEG/PNG and supported BMFF extraction; integrity, asset binding and explicit certificate policy remain separate |
 | EML/MIME | `email.mime` | [Mail corpus](../conformance/corpus/native-email.json): headers, routes, bodies and attachments; mail authentication is not verified |
 | ZIP, TAR, 7z and compressed streams | `container.archive` | [Archive corpus](../conformance/corpus/native-archives.json): bounded recursive regular members; links, unsafe names and encryption remain explicit |
 | PE, ELF, Mach-O and scripts | `binaries.metadata` | Structural headers, imports, resources and signing bytes; no execution, disassembly or signer trust decision |
@@ -259,6 +261,14 @@ decompression. Warnings are limited to 100 per extraction and charged before ret
 does not enable qpdf's eager page-repair pass; page traversal and inherited geometry use the bounded
 read-only adapter. These checks do not meter every allocation or provide preemptive worker isolation.
 
+Supported historical xref boundaries are reopened as immutable source prefixes with recovery disabled.
+They retain Info fields, catalog XMP, EmbeddedFiles and catalog-associated attachments, including
+object/object-stream identifiers and supporting observations. Adjacent complete snapshots can show
+added, replaced or deleted values. Partial, unavailable or redacted snapshots cannot prove deletion.
+Revision 0 is the latest state; linearized xref companions are not invented edit revisions. This is
+metadata/attachment history, not page-content differences or a reconstructed editing chronology.
+See [PDF snapshot evidence and limits](pdf-preview-revisions.md).
+
 ## PDF security structures
 
 pdf.security includes pdf.metadata results and inventories every current cross-reference object,
@@ -268,7 +278,8 @@ so ordinary page-parent and action-reference cycles do not cause unbounded desce
 keys, strings and string bytes, stream filters, object-stream identities and original object offsets
 remain available, with original dictionary bytes for current uncompressed dictionaries/streams.
 Compression and embedding markers are separate from active-content features; neither implies
-maliciousness. Historical replaced/deleted objects are not reconstructed.
+maliciousness. Arbitrary historical object semantics are not reconstructed; the supported historical
+metadata/attachment subset is described above.
 
 Encryption inspection preserves raw Standard/security-handler and crypt-filter dictionaries even
 when the document requires a password. Empty-password RC4/AES documents additionally expose
@@ -284,13 +295,16 @@ additionally verifies detached CMS signed attributes, content digests and signat
 the exact checked ByteRange bytes inside the isolated worker. `cms_integrity` distinguishes
 valid signed revisions, invalid signatures, unsupported subfilters, malformed CMS and limits.
 Later unsigned bytes remain explicitly outside the signature. Encrypted/compressed signature
-Contents without an exact original gap cannot be authenticated. Certificate trust is unknown;
-revocation, timestamps, signer identity and content truth require separate evaluation.
+Contents without an exact original gap cannot be authenticated. Certificate trust is unknown by
+default; explicit PDF anchors and a recorded evaluation time permit a separate scoped chain
+assessment. Revocation, trusted timestamps, signer identity and content truth remain unverified.
+See [application certificate policy](application.md).
 
 Revision output follows actual cross-reference sections, not EOF string counts. Forward Prev
 links are retained for linearized PDFs rather than rejected as out of order. The incremental count
-subtracts forward xref links; it is a structural section count, not complete historical revision
-reconstruction or linearization certification. Non-whitespace data after the final EOF is explicit.
+subtracts forward xref links; the raw section count is not an editing-event count or linearization
+certification. Supported reconstructed metadata states are separate from that inventory.
+Non-whitespace data after the final EOF is explicit.
 
 JavaScript strings/streams, launch/URI/remote actions, OpenAction/AA, XFA, RichMedia and embedded
 file markers are preserved as features. Only selected JavaScript streams are decoded; external
@@ -309,15 +323,30 @@ Pugixml allocations use the same thread-local parser budget as XMP, and XML trav
 
 `document.ole` reads CFB v3/v4 headers, DIFAT/FAT/mini-FAT chains, directory entries, CLSIDs, state bits, raw FILETIMEs and stream sizes. It keeps orphan entries visible, checks cycles, shared sectors and bounds, and records physical stream fragments. Reconstructed mini/fragmented streams carry decoded provenance and an entry identity rather than an invented contiguous file range. Every nonempty stream is retained under the common budgets; nothing is executed or written to disk.
 
-SummaryInformation, DocumentSummaryInformation and custom property sections retain format IDs, property IDs, dictionaries, declared code pages and complete raw values. Common scalar, string, FILETIME, GUID, blob and vector types are interpreted. UTF-8, UTF-16LE/BE, ASCII, ISO-8859-1 and Windows-1252 conversion is strict; other code pages and unsupported value types retain raw bytes and produce a partial unsupported result. Embedded NULs are retained. No system-locale fallback or replacement characters are used.
+SummaryInformation, DocumentSummaryInformation and custom property sections retain format IDs, property IDs, dictionaries, declared code pages and complete raw values. Common scalar, string, FILETIME, GUID, blob and vector types are interpreted. UTF-8, UTF-16LE/BE, ASCII, ISO-8859-1, Windows-1252, complete CP949 and strict EUC-KR conversion is supported; other code pages and unsupported value types retain raw bytes and produce a partial unsupported result. Numeric 949 uses CP949; 51949 uses strict EUC-KR. Original bytes, declared codepage, decoded value and complete/invalid/truncated/unsupported states stay separate. See [Korean encoding policy](korean-encodings.md). Embedded NULs are retained. No system-locale fallback or replacement characters are used.
 
 Word extraction covers FIB language/version, save count, table selection, protection/encryption flags and available count fields. Excel covers bounded BIFF records, version/code page, BIFF5/8 sheet names, visibility and protection/link records. PowerPoint covers record hierarchy, document dimensions, user-edit facts, text atoms and CurrentUser metadata. Macro markers and all original streams remain inspectable; VBA execution/decompilation and full Office rendering are outside this parser. Ole10Native data and nested compound streams are retained and inspected within shared depth limits. Encrypted content is reported as requiring a password without trying to decrypt it. These facts are source claims, not proof of authorship, a complete edit history, macro safety or cryptographic authenticity.
+
+## HWP and HWPX metadata
+
+HWP uses validated CFB chains and the root FileHeader, with HWP 5.0.x.y record framing,
+DocInfo properties/fonts/BinData links, section hierarchy, HwpSummaryInformation and UTF-16LE
+preview text. HWPX/OWPML uses `document.hwpx`: exact `application/hwp+zip`, checked package
+links and actual version/content/container/header/section XML roots. The supported version
+namespace is 2011 HCFVersion major 5/minor 0, XML 1.0–1.5; positive real-file coverage is HWP
+5.0.3.4 and HWPX 5.0.5.0/XML 1.4. Extensions alone never establish support.
+
+Unknown records/attributes and source stream identities remain available under shared budgets.
+Password/distribution/DRM/certificate-protected HWP and encrypted HWPX retain clear declarations
+and available summary, without plaintext decryption. HWP 2/3, HWP 5.1, full control-aware body
+semantics, rendering, editing, macro execution and sanitization are outside this subset.
+See [recognition, protection states and actual version evidence](hwp.md).
 
 ## EML and MIME metadata
 
 `email.mime` preserves header order, duplicates, folds and original physical byte ranges. Unfolded and RFC2047-decoded values have separate decoded provenance. Subject and address headers, Date, Message-ID, References, MIME descriptors, custom fields, every Received route and authentication/security headers are retained. Explicit angle-addresses outside quoted displays/comments are exposed as claims; full mailbox grammar, date normalization, route trust and anomaly analysis belong to later Rust analysis. Received indexes follow file header order, not a claim of independently verified chronology. DKIM, SPF, ARC and signed/encrypted MIME data are preserved with verification marked `not_performed`.
 
-The parser walks bounded multipart structures, handles digest defaults and message/rfc822 or message/global nesting, and retains preambles/epilogues. Exact boundary lines avoid prefix collisions. Binary attachments retain decoded payload, media type, disposition, filename, Content-ID headers and size. RFC2231 single/continued encoded parameters, RFC2047 B/Q words, Base64 and quoted-printable are decoded with structural checks. UTF-8, UTF-16LE/BE, ASCII, ISO-8859-1 and Windows-1252 are supported without locale fallback. Unknown charsets keep decoded bytes and return a partial unsupported status; invalid encodings, missing boundaries or ambiguous MIME controls retain prior results with diagnostics. LF-only input is accepted with diagnostics.
+The parser walks bounded multipart structures, handles digest defaults and message/rfc822 or message/global nesting, and retains preambles/epilogues. Exact boundary lines avoid prefix collisions. Binary attachments retain decoded payload, media type, disposition, filename, Content-ID headers and size. RFC2231 single/continued encoded parameters, RFC2047 B/Q words, Base64 and quoted-printable are decoded with structural checks. UTF-8, UTF-16LE/BE, ASCII, ISO-8859-1, Windows-1252, complete CP949 and strict EUC-KR are supported without locale fallback. Encoded words, text bodies and RFC2231 filenames retain declared charset, payload and distinct decode states; see [Korean aliases and evidence](korean-encodings.md). Unknown charsets keep decoded bytes and return a partial unsupported status; invalid encodings, missing boundaries or ambiguous MIME controls retain prior results with diagnostics. LF-only input is accepted with diagnostics.
 
 Identity MIME parts retain source ranges; transfer-decoded nested messages use packet identity without fictitious file offsets. Body and header byte payloads remain available even where interpretation is unsupported. HTML is returned as text, never rendered or executed. Filenames are claims and are never used for disk extraction. No links, remote content, mail servers or external executables are contacted. The shared allocation/read/decoded/depth/entry/observation/deadline limits apply across the complete message tree. This is extraction, not a mail delivery client or cryptographic verification service.
 
@@ -343,6 +372,17 @@ Nested evidence is converted into separate canonical records with `evidence_path
 
 `formats.dicom` reads file meta, explicit/implicit VR datasets, little/big endian values, bounded sequences and deflated metadata. Every unknown/private element retains its tag, VR and bytes. Common patient, study, device, imaging and acquisition declarations are decoded where their charset/VR is supported. Unsupported transfer syntaxes and charsets remain explicit; pixel data is described by ranges and fragment lengths rather than clinically interpreted. `formats.geo` reads GeoJSON properties and coordinates, GPX/KML XML fields, SHP records, DBF field/record bytes and GeoTIFF model/GeoKey declarations. CRS codes remain declarations; no projection sidecar, network map or coordinate conversion is assumed. Large geometry and private metadata use the same resource limits.
 
+## Content Credentials extraction and assessment
+
+`c2pa.manifest` retains supported JPEG APP11, PNG caBX, standalone JUMBF and root BMFF C2PA
+UUID stores. C++ retains carrier/packet evidence; the scoped verifier separately evaluates claim
+signatures, referenced assertion hashes, supported asset binding and local ingredient/provenance
+references. Standalone associations require an explicitly selected original. Supported BMFF v2/v3
+hash policies are bounded; arbitrary exclusions, Merkle bindings and remote retrieval are outside
+scope. Only an explicit anchor/policy/time tuple enables C2PA certificate-chain assessment.
+Profile, revocation, timestamp, identity and full C2PA conformance remain unverified.
+See [C2PA carriers, policy and limitations](c2pa.md).
+
 ## Unknown fields and independent backend claims
 
 Raw observations preserve unknown tag IDs, names, source bytes, decoded payload bytes and derived values. The bridge distinguishes already decoded UTF-8 from original Latin-1/UTF-16 bytes, preventing double conversion and keeping lossless text provenance. `independent_backend_claims()` creates a separate unresolved claim for every supported scalar/sequence observation, linked to its parser and observation ID; identical values are not merged or counted as independent agreement. Reversible raw keys retain case, punctuation and unknown names. Lossy text, opaque bytes and exact rationals stay raw until a supported interpretation is available. Claim count, value depth/nodes and text/key memory have separate limits, and exhausted claims retain earlier results and all original observations. Fixed scores describe interpretation provenance, not authenticity or statistical probabilities. OLE streams and nested payloads retain typed virtual source identities.
@@ -353,5 +393,7 @@ Application preview requests opt into `media.decode`, `pdf.preview` and `documen
 through the bundled worker. Normal metadata scans do not decode previews by default. The
 reviewed FFmpeg decoder allowlist additionally enables native BMP/GIF/TIFF/WebP implementations
 without external codec plugins, programs, network protocols, GPL or nonfree components. PDF
-text preview accepts unmodified Standard-14 Latin ASCII encodings and reports other glyph
-mappings unavailable; it does not infer text from unknown font codes.
+text preview decodes one selected page using supported embedded ToUnicode CMaps and the existing
+unmodified Standard-14 ASCII fallback. Checked UTF-16BE mappings can include Korean, other Unicode
+and ligatures; unsupported/ambiguous maps retain raw codes and reasons rather than guessed text.
+It does not render layout or perform OCR. See [selected-page PDF preview](pdf-preview-revisions.md).

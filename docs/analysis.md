@@ -78,6 +78,29 @@ the diff, with originals retained in the case. `compare_scans` rejects duplicate
 reports additions/removals, and identifies relocation candidates only for unique matching SHA-256
 and size pairs. A matching hash does not establish who moved a file or why.
 
+## Whole-query file relationships
+
+`disk_relationships::build_index(case, query, control, limits)` streams every matching record
+through 128-header pages into a temporary SQLite index. Typed groups retain digest algorithm,
+size, original claim/observation IDs, XMP and related-media association evidence. Case identity,
+scan and revision bind the index; changes or cancellation cannot publish complete coverage.
+
+The desktop shows neighborhoods of at most 200 nodes/4,000 edges, with whole-index search,
+group expansion and neighbor paging. This display limit does not discard matches after the
+first 200 records. Common-value groups use bounded stars/role anchors rather than every pair.
+Shared values remain candidates, not authorship or authenticity findings. Limits and extraction
+coverage remain explicit. See [whole-query relationships](relationships.md).
+
+## Scoped signature, C2PA and PDF revision evidence
+
+PDF signature, C2PA and internal revision projections preserve the native evaluator's separate
+states and supporting observations. `pdf_revisions::assess` compares supported complete historical
+Info/XMP/attachment snapshots; missing, unsupported or redacted snapshots cannot prove deletion.
+Signature revision association requires a unique exact parsed boundary, not proximity to an EOF.
+C2PA originals and certificate policy must be explicitly selected through the application;
+matching signatures, assertions, asset ranges and certificate chains remain distinct outcomes.
+See [PDF evidence](pdf-preview-revisions.md) and [C2PA policy](c2pa.md).
+
 ## Structured search and saved filters
 
 `search::parse(scan_id, text)` accepts AND-separated terms, quoted values and leading `-`
@@ -153,8 +176,15 @@ independent signature. An optional trusted case anchor also verifies its recorde
 
 Redacted reports omit the original search expression and scan-source path, apply the profile before
 analysis, and preserve derivative labels. Titles, analyst names, track group labels and unselected
-free text remain caller-provided content requiring review. No new Rust CLI/GUI is introduced here.
-The library APIs are the integration surface for the next application stages.
+free text remain caller-provided content requiring review. The desktop and CLI use these shared APIs.
+
+Reports include `advanced_verification` from the same assessment functions used by the analysis
+views and `analyze --view signatures|revisions|c2pa|verification`. Language choices change labels
+while retaining the same machine states. Redaction runs before advanced projection: removed
+certificate identities/fingerprints, encoded payloads and historical Info/XMP are withheld there
+too. A redacted historical snapshot is partial and cannot establish a hidden deletion. Reports
+summarize recorded evidence; they do not rerun cryptography against an absent original. See
+[advanced report states and privacy](advanced-verification.md).
 
 ```rust,ignore
 let query = metaxtract_analysis::search::parse(&scan_id, "mime=image/jpeg size>=1024")?;

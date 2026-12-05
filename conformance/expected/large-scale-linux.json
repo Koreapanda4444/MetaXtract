@@ -1,0 +1,908 @@
+{
+  "complete": true,
+  "fault_fixture": {
+    "small_files": 8,
+    "media_bytes": 83886080,
+    "valid_wav_after_mutation": true
+  },
+  "fixture": {
+    "small_files": 10021,
+    "small_file_bytes": 16,
+    "media_bytes": 83886080,
+    "media_kind": "valid RIFF PCM WAV silence",
+    "media": {
+      "container": "RIFF/WAVE",
+      "encoding": "PCM signed 16-bit little-endian",
+      "header_bytes": 44,
+      "channels": 2,
+      "sample_rate_hz": 48000,
+      "bits_per_sample": 16,
+      "block_align_bytes": 4,
+      "byte_rate": 192000,
+      "data_bytes": 83886036,
+      "sample_frames": 20971509,
+      "duration_seconds": 436.9064375,
+      "validation": "exact RIFF/data lengths and Python wave parser; first/last silent frame"
+    }
+  },
+  "permission": {
+    "executed": true,
+    "reason": null
+  },
+  "steps": [
+    {
+      "action": "inventory-create",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 91984733,
+          "read_bytes": 0,
+          "syscr": 42479,
+          "syscw": 4760,
+          "wchar": 12257775,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 14884,
+        "wall_ms": 5993.264787
+      },
+      "result": {
+        "bytes_hashed": 84046416,
+        "complete": true,
+        "files": 10022,
+        "notices": 0
+      }
+    },
+    {
+      "action": "inventory-compare",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 117065253,
+          "read_bytes": 0,
+          "syscr": 48599,
+          "syscw": 4811,
+          "wchar": 12388304,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 17004,
+        "wall_ms": 8944.594704
+      },
+      "result": {
+        "bytes_hashed": 84046411,
+        "comparison": {
+          "added": 1,
+          "baseline": "scale-baseline",
+          "baseline_compatible": true,
+          "baseline_files": 10022,
+          "cache_hits": 0,
+          "changed": 1,
+          "changes": [
+            [
+              "00001.bin",
+              "changed"
+            ],
+            [
+              "00002.bin",
+              "replaced"
+            ],
+            [
+              "new.bin",
+              "added"
+            ],
+            [
+              "00003.bin",
+              "removed"
+            ]
+          ],
+          "changes_truncated": false,
+          "comparison_complete": true,
+          "coverage_reasons": [],
+          "current_files": 10022,
+          "removed": 1,
+          "replaced": 1,
+          "unchanged": 10019,
+          "unverified": 0
+        },
+        "notices": 0
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 103387973,
+          "read_bytes": 0,
+          "syscr": 14839,
+          "syscw": 8653,
+          "wchar": 23222932,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 15792,
+        "wall_ms": 6551.270503
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "initial_baseline_completed"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 84046411,
+            "completed_cycles": 1,
+            "cycle": 1,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 10022,
+            "files_verified": 10022,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 66060288,
+        "polls": 59
+      }
+    },
+    {
+      "action": "inventory-create",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83915135,
+          "read_bytes": 0,
+          "syscr": 20522,
+          "syscw": 49,
+          "wchar": 91601,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 12604,
+        "wall_ms": 2611.10588
+      },
+      "result": {
+        "bytes_hashed": 83886208,
+        "complete": true,
+        "files": 9,
+        "notices": 0
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83947898,
+          "read_bytes": 0,
+          "syscr": 119,
+          "syscw": 104,
+          "wchar": 222684,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13608,
+        "wall_ms": 2732.151386
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "initial_baseline_completed"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886208,
+            "completed_cycles": 1,
+            "cycle": 1,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 67108864,
+        "polls": 1
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83993038,
+          "read_bytes": 0,
+          "syscr": 124,
+          "syscw": 58,
+          "wchar": 123376,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13644,
+        "wall_ms": 2547.81195
+      },
+      "result": {
+        "batch": {
+          "changes": [
+            {
+              "evidence_path": "00001.bin",
+              "kind": "changed",
+              "relative": {
+                "Unix": [
+                  48,
+                  48,
+                  48,
+                  48,
+                  49,
+                  46,
+                  98,
+                  105,
+                  110
+                ]
+              }
+            }
+          ],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "restart_gap"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886208,
+            "completed_cycles": 2,
+            "cycle": 2,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-interrupt",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 67199310,
+          "read_bytes": 0,
+          "syscr": 96,
+          "syscw": 46,
+          "wchar": 94584,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13488,
+        "wall_ms": 1762.882262
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": false,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "cycle_in_progress"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 67108864,
+            "completed_cycles": 2,
+            "cycle": 3,
+            "file_bytes_hashed": 67108864,
+            "file_size_bytes": 83886080,
+            "files_seen": 9,
+            "files_verified": 0,
+            "pending_changes": 0,
+            "phase": "hashing",
+            "unverified_files": 0
+          }
+        },
+        "interrupted": true,
+        "offset_at_interruption": 67108864,
+        "polls": 1
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83964366,
+          "read_bytes": 0,
+          "syscr": 117,
+          "syscw": 37,
+          "wchar": 69936,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13608,
+        "wall_ms": 2595.543503
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": false,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 150995072,
+            "completed_cycles": 2,
+            "cycle": 3,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 67108864,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83993038,
+          "read_bytes": 0,
+          "syscr": 124,
+          "syscw": 54,
+          "wchar": 115136,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13624,
+        "wall_ms": 2563.7349990000002
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886208,
+            "completed_cycles": 3,
+            "cycle": 4,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-crash",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 67162351,
+          "read_bytes": 0,
+          "syscr": 83,
+          "syscw": 29,
+          "wchar": 41240,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13700,
+        "wall_ms": 2005.332228
+      },
+      "result": {
+        "offset_at_interruption": 67108864,
+        "progress": {
+          "bytes_hashed": 67108864,
+          "completed_cycles": 3,
+          "cycle": 5,
+          "file_bytes_hashed": 67108864,
+          "file_size_bytes": 83886080,
+          "files_seen": 9,
+          "files_verified": 0,
+          "pending_changes": 0,
+          "phase": "hashing",
+          "unverified_files": 0
+        }
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 84013790,
+          "read_bytes": 0,
+          "syscr": 130,
+          "syscw": 39,
+          "wchar": 82192,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13616,
+        "wall_ms": 2424.709527
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": false,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 150995072,
+            "completed_cycles": 3,
+            "cycle": 5,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 67108864,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83993038,
+          "read_bytes": 0,
+          "syscr": 124,
+          "syscw": 54,
+          "wchar": 115136,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13640,
+        "wall_ms": 2631.454652
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886208,
+            "completed_cycles": 4,
+            "cycle": 6,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-mutate-active",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 67207630,
+          "read_bytes": 0,
+          "syscr": 106,
+          "syscw": 49,
+          "wchar": 98720,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13500,
+        "wall_ms": 1932.645886
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": false,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify",
+            "changed_since_discovery"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 67108992,
+            "completed_cycles": 4,
+            "cycle": 7,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 8,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 1
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83993038,
+          "read_bytes": 0,
+          "syscr": 124,
+          "syscw": 58,
+          "wchar": 123376,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13696,
+        "wall_ms": 2512.3256380000003
+      },
+      "result": {
+        "batch": {
+          "changes": [
+            {
+              "evidence_path": "large.wav",
+              "kind": "changed",
+              "relative": {
+                "Unix": [
+                  108,
+                  97,
+                  114,
+                  103,
+                  101,
+                  46,
+                  119,
+                  97,
+                  118
+                ]
+              }
+            }
+          ],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886208,
+            "completed_cycles": 5,
+            "cycle": 8,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 9,
+            "files_verified": 9,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83984814,
+          "read_bytes": 0,
+          "syscr": 120,
+          "syscw": 48,
+          "wchar": 98704,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13656,
+        "wall_ms": 2647.525744
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": false,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify",
+            "walk.open"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886176,
+            "completed_cycles": 5,
+            "cycle": 9,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 7,
+            "files_verified": 7,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 3
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "inventory-compare",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83969100,
+          "read_bytes": 0,
+          "syscr": 20528,
+          "syscw": 27,
+          "wchar": 49336,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 12756,
+        "wall_ms": 2558.7046020000002
+      },
+      "result": {
+        "bytes_hashed": 83886176,
+        "comparison": {
+          "added": 0,
+          "baseline": "scale-baseline",
+          "baseline_compatible": true,
+          "baseline_files": 9,
+          "cache_hits": 0,
+          "changed": 2,
+          "changes": [
+            [
+              "00001.bin",
+              "changed"
+            ],
+            [
+              "large.wav",
+              "changed"
+            ]
+          ],
+          "changes_truncated": false,
+          "comparison_complete": false,
+          "coverage_reasons": [
+            "walk.open"
+          ],
+          "current_files": 7,
+          "removed": 0,
+          "replaced": 0,
+          "unchanged": 5,
+          "unverified": 2
+        },
+        "notices": 1
+      }
+    },
+    {
+      "action": "monitor-cycle",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83993022,
+          "read_bytes": 0,
+          "syscr": 123,
+          "syscw": 62,
+          "wchar": 131616,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13632,
+        "wall_ms": 2481.616925
+      },
+      "result": {
+        "batch": {
+          "changes": [
+            {
+              "evidence_path": "00004.bin",
+              "kind": "changed",
+              "relative": {
+                "Unix": [
+                  48,
+                  48,
+                  48,
+                  48,
+                  52,
+                  46,
+                  98,
+                  105,
+                  110
+                ]
+              }
+            },
+            {
+              "evidence_path": "00005.bin",
+              "kind": "removed",
+              "relative": {
+                "Unix": [
+                  48,
+                  48,
+                  48,
+                  48,
+                  53,
+                  46,
+                  98,
+                  105,
+                  110
+                ]
+              }
+            }
+          ],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886192,
+            "completed_cycles": 6,
+            "cycle": 10,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 8,
+            "files_verified": 8,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    },
+    {
+      "action": "monitor-pause",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 41294,
+          "read_bytes": 0,
+          "syscr": 20,
+          "syscw": 30,
+          "wchar": 49408,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 12616,
+        "wall_ms": 6.352693
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": false,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify",
+            "pause_gap"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886192,
+            "completed_cycles": 6,
+            "cycle": 10,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 8,
+            "files_verified": 8,
+            "pending_changes": 0,
+            "phase": "paused",
+            "unverified_files": 0
+          }
+        },
+        "polls": 0
+      }
+    },
+    {
+      "action": "monitor-resume",
+      "engine_fingerprint": "092aa6077dfb97cff74ccdba62f8294e0b8f5db0b3e6cd9e46be51620f799284",
+      "metrics": {
+        "io": {
+          "cancelled_write_bytes": 0,
+          "rchar": 83993022,
+          "read_bytes": 0,
+          "syscr": 123,
+          "syscw": 56,
+          "wchar": 119256,
+          "write_bytes": 0
+        },
+        "peak_rss_kib": 13480,
+        "wall_ms": 2661.645657
+      },
+      "result": {
+        "batch": {
+          "changes": [],
+          "coverage_complete": true,
+          "coverage_reasons": [
+            "restart_gap",
+            "interruption_or_poll_error_gap",
+            "restart_active_file_reverify",
+            "pause_gap",
+            "resume_gap"
+          ],
+          "full_rescan_required": true,
+          "progress": {
+            "bytes_hashed": 83886192,
+            "completed_cycles": 7,
+            "cycle": 11,
+            "file_bytes_hashed": 0,
+            "file_size_bytes": 0,
+            "files_seen": 8,
+            "files_verified": 8,
+            "pending_changes": 0,
+            "phase": "idle",
+            "unverified_files": 0
+          }
+        },
+        "max_file_offset": 0,
+        "polls": 2
+      }
+    }
+  ],
+  "wall_seconds": 59.40350411899999,
+  "driver": "/workspace/scratch/412d5a6db408/MetaXtract/target/debug/examples/scale",
+  "driver_kind": "production_core_example",
+  "profile": "debug",
+  "hash_buffer_bytes": 4096,
+  "monitor_chunk_bytes": 1048576,
+  "monitor_poll_bytes": 67108864,
+  "metrics_note": "warm-cache, one process per action; rchar/wchar count source plus journal I/O, physical read_bytes/write_bytes may be zero on the backing filesystem",
+  "platform": "Linux",
+  "concurrent_workload": "workspace tests, native conformance and CLI contracts overlapped this warm-cache regression; not an isolated throughput benchmark",
+  "media_inspection": {
+    "status": "Complete",
+    "mime": "audio/wav",
+    "codec": "pcm_s16le",
+    "channels": 2,
+    "sample_rate_hz": 48000,
+    "original_sha256": "0587bf5d4c9e5cba0c07c99c5828b492b07b49c09f0ad17e4a0edfb82f4a4fca",
+    "original_unchanged": true,
+    "scope": "Actual public CLI inspect of the separately generated byte-identical 80 MiB WAV; RIFF and FFmpeg observations retained in the local inspection receipt"
+  }
+}

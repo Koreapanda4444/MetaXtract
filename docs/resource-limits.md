@@ -58,7 +58,7 @@ fields. Old serialized policies default these fields, and old case records remai
 
 `scan` and `inspect` accept `--max-member-bytes`, `--max-decoded-bytes`, `--max-tree-bytes`, and
 `--max-expansion-ratio`. A ratio of `0` disables only the ratio ceiling; byte, time and worker
-memory limits still apply. For example, `metaxtract inspect evidence.zip --max-expansion-ratio 2000`
+memory limits still apply. For example, `cargo run -p metaxtract-cli --locked -- inspect evidence.zip --max-expansion-ratio 2000`
 permits more expansion while retaining the other defaults. The desktop currently uses the defaults.
 
 See the [boundary contract](ffi.md) and [conformance guide](../conformance/README.md).
@@ -95,3 +95,32 @@ isolation, not an OS security sandbox. Capture and verification add disk IO deli
 Completed records are batched up to sixteen records or about 16 MiB of estimated retained data.
 A 25 ms idle flush prevents memory leases from waiting on a full batch. One transaction stores
 result checksums and completion markers before delivering the records to the consumer.
+
+## Additional workflow limits
+
+These policies complement parser budgets; they are not claims of total peak memory usage.
+
+| Workflow | Bounded work and retained state |
+| --- | --- |
+| Incremental inventory | SQLite keyset pages of 128 entries / 4 MiB retained data, final seal and small case receipt; no 10,000-file inline inventory ceiling |
+| Directory monitoring | Persistent cursors, at most 1 MiB per chunk, 64 MiB source bytes / 512 work steps / 10 seconds per poll; pending changes also have a 4 MiB byte bound |
+| PDF preview | 512 MiB worker ceiling with a 32 MiB retained-member budget; the root source is file-backed. One selected page; PDF source verification up to 1 GiB, other preview sources 64 MiB; 32 KiB text, 4,096 strings, 65,536 CMap entries and 1 MiB accepted CMap data |
+| PDF history | At most 32 raw xref-chain sections and 4,096 metadata fields per supported snapshot, plus shared budgets |
+| Relationship index | Defaults of 5,000,000 records/groups, 50,000,000 memberships, 4 GiB SQLite index, 100 GiB serialized input, 16 MiB per record and five-minute build; display at most 200 nodes / 4,000 edges / 16 MiB |
+| Batch copies | Fixed selection up to 10,000 rows; 64 MiB manifest, 128 MiB journal, 16 MiB receipt read budget; each transform retains the existing single-copy limits |
+
+Monitoring inherits traversal ceilings of 1,000,000 files / 2,000,000 entries, with
+10,000 directories and depth 64. Those counts bound disk-backed discovery rather than a
+preallocated RAM inventory.
+
+The monitor's chunk-chain identity is not the standard full-file SHA-256 used by extraction/cache
+checks. Source mutations, unavailable multi-poll change tokens, interrupted discovery and offline
+gaps keep coverage incomplete; absence cannot prove removal. Policy failures in indexing or
+selection likewise do not label a truncated prefix as the complete analysis. HWP/HWPX decoding
+and Korean charset conversion retain shared allocation/decompression/depth/deadline budgets.
+
+See [large scans](large_scans.md), [PDF preview/revisions](pdf-preview-revisions.md),
+[relationships](relationships.md), [batch copies](batch_sanitize.md), [HWP/HWPX](hwp.md) and
+[Korean decoding](korean-encodings.md). C2PA additionally has its own bounded carrier, assertion,
+certificate-policy and cryptographic scope; see [C2PA limits](c2pa.md). Report projection and privacy
+limits are described in [advanced verification](advanced-verification.md).

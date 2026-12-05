@@ -9,56 +9,37 @@ MetaXtract는 로컬 파일의 메타데이터를 추출하고 분석 결과의 
 앱은 Rust + C++로 구현합니다. 언어의 역할은 작업에 따라 나눕니다.
 C++는 바이너리 파싱·디코딩·원본 메타데이터 추출을 맡고, Rust는 앱 운영과 결과 분석을 맡습니다.
 
-## 현재 상태
+## 로컬 파일 검사와 분석
 
-현재 앱 기능은 Rust 데스크톱과 CLI로 제공합니다. Rust/C++ 엔진은 제한된 입력과
-스키마·언어 연결부, 파일 식별, 심층 이미지·RAW·오디오 메타데이터, 영상 컨테이너·트랙 상세
-분석과 내부 검사·디코딩을 구현했습니다. PDF 문서 정보·XMP·페이지 크기·첨부·개정 이력,
-암호화 설정·서명 범위·동작 구조도 추출합니다. Rust는 이미지 관측값을 교차 검증합니다.
-OOXML·ODF 패키지 속성·관계와 수정 이력·주석 메타데이터도 추출합니다.
+파일·폴더를 스캔하고 재개 가능한 케이스에 보관하며, 원본 메타데이터와 바이트·파서·
+문자 해석 상태를 함께 확인합니다. 저장한 결과를 검색·비교하고 타임라인·오프라인 위치·
+중복·발견 사항을 검토하며, 선택한 검색 범위 전체에서 파일 관계를 탐색합니다.
+미지원 형식과 부분 추출도 결과에 명시합니다.
 
-`document.ole`에서 OLE 복합 파일과 구형 Word·Excel·PowerPoint의 디렉터리 정보, 문서 속성, 매크로·내장 스트림 목록을 추출합니다. 분산된 스트림은 물리적 조각과 복원 스트림 식별자를 기록하고, 지원하지 않는 암호화·문자 인코딩은 명시적으로 구분합니다.
+이미지·RAW, 오디오·영상, PDF, Office·OLE, HWP·HWPX, EML·MIME, 압축 파일과 일부
+실행파일·글꼴·DICOM·지리정보 형식을 지원합니다. 한글 이메일·문서 속성은 원본을
+보존하면서 전체 CP949와 엄격한 EUC-KR로 해석합니다. 형식·버전별 한계는
+[추출 지원 범위](docs/extraction_KR.md)에 있습니다.
 
-`email.mime`은 EML/MIME 헤더, 순서가 유지된 전달 경로 주장, 본문, 첨부와 중첩 메시지를 추출합니다. 중복 항목·원본 바이트를 유지하고 RFC2047/RFC2231과 일반 전송 인코딩을 해독하며, 인증·서명은 실제 검증하지 않았다고 표시합니다.
+PDF 미리보기는 선택한 한 페이지의 지원되는 ToUnicode 매핑을 해석하며 페이지 배치
+렌더링·OCR은 제공하지 않습니다. PDF 내부 개정 화면은 지원되는 과거 메타데이터·첨부를
+원본 객체 근거와 함께 비교합니다. PDF 서명과 콘텐츠 자격 증명(C2PA)은 무결성·내용 연결·
+명시적 인증서 정책을 별도 결과로 제공합니다. 전체 C2PA 규격 적합성이나 내용의 진실을
+증명하는 기능은 아닙니다.
 
-ZIP·TAR·7z와 일반 압축 스트림은 네이티브 라이브러리로 읽습니다. Rust는 공통 한도 안에서
-압축파일·첨부·OLE 스트림을 재귀 분석하고 가상 증거 경로를 보존합니다. 실행파일·스크립트,
-글꼴·전자책·패키지, DICOM과 지리정보 어댑터는 원시 메타데이터를 유지하며 미지원 인코딩과
-변환을 명시합니다. 알 수 없는 필드와 백엔드별 독립 주장을 보존합니다.
+검증된 메타데이터 정제 사본을 개별 또는 영속 일괄 작업으로 만듭니다. 기존 파일은
+덮어쓰지 않으며 재개할 때 완료 사본과 영수증을 다시 확인합니다. 증분 재스캔과 선택형
+폴더 감시는 디스크에 진행 상태를 보존하고 확인하지 못한 범위를 명시합니다.
 
-Rust 코어는 안전한 파일 탐색, SHA-256·BLAKE3 스트리밍 해싱, 제한된 병렬 스캔,
-콘텐츠 기반 캐시, SQLite 점진 저장, 지속 가능한 일시정지·재개와 전용 파서 프로세스
-격리를 제공합니다. 입출력 버퍼를 재사용하고 제한된 작업 창에서 비용에 따라 순서를
-조정하며 완료한 기록을 짧은 트랜잭션으로 묶어 저장합니다.
+선택 CSV·JSONL, 개인정보 가리기 파생본, HTML·JSON 조사 보고서와 검증 가능한 케이스
+번들을 내보냅니다. 보고서도 분석 화면과 같은 범위별 서명·C2PA·개정 상태를 사용하고
+영어·한국어·병기 라벨을 제공합니다. 비식별화는 저장된 원본 레코드를 바꾸거나 원본 파일에
+보이는 정보를 제거하지 않습니다.
 
-Rust [케이스 저장 라이브러리](docs/cases_KR.md)는 단일 파일 케이스, 손실 없는
-메타데이터 저장, 인덱스 기반 페이지 조회, 이력·주석, Python 케이스·JSONL·서명
-번들 가져오기, 해시 체인 감사, 암호화 서명 키와 검증 가능한 이동식 스냅샷을
-제공합니다. 네이티브 파서를 불러오지 않고 케이스를 열 수 있습니다.
-
-Rust [분석 라이브러리](docs/analysis_KR.md)는 정규화, 필드 출처·타임라인, 해석 교차 검증,
-발견 사항, 동일·내용·시각 유사도, 오프라인 위치 분석, 스캔·필드 비교, 구조화 검색,
-비식별화 미리보기, 선택 CSV·JSONL·증거 내보내기, 서명 영수증을 지원하는 HTML·JSON
-조사 보고서를 제공합니다. GUI·CLI가 공통 앱 처리 코드를 사용합니다. 제공하는 명령과 한계는 앱 안내에 있습니다.
-
-Rust GUI·CLI에서 스캔·일시정지·재개, 페이지별 레코드, 원본·근거 검사, 구조화 검색,
-비교, 타임라인, 오프라인 위치, 중복과 발견 사항을 사용할 수 있습니다. 데스크톱은
-비식별화 미리보기, CSV·JSONL, HTML·JSON 보고서, 암호화 키·서명, 번들, 가져오기,
-감사 검증과 파서 진단도 제공합니다.
-지원 필드와 한계는 [추출 지원 범위](docs/extraction_KR.md)를 참고합니다.
-
-확장 XMP 조립과 사이드카·내보낸 정보 연결, PDF 암호 입력, PDF CMS·C2PA 범위별 검증,
-메타데이터를 제거한 새 사본, 전체 해시 기반 증분 재스캔과 선택형 폴더 감시도 제공합니다.
-무결성·내용 연결·인증서 신뢰는 별도 결과입니다. C2PA는 제한된 하위 범위를 검증하며,
-전체 규격 적합성·작성자 신원·표시 내용의 진실을 증명하지 않습니다.
-**내보내기 및 도구 → Create sanitized copy**, **스캔 대기열 → Rescan selected scan** 또는
-**Monitor selected directory**에서 사용할 수 있습니다. 원본과 새 출력 파일은 분리됩니다.
-
-기록한 필드와 사용 흐름의 인수 검증을 통과해 Python 앱을 제거했습니다. 소스는 Git 이력에
-보존하며 입력 샘플·예상 필드·실제 이전 케이스 산출물은 [호환성 검증 자료](conformance/README_KR.md)에
-남겨 이후에도 같은 기준으로 검사합니다.
-
-새 CLI·Rust 데스크톱 사용법은 [Rust 앱 안내](docs/application_KR.md)를 참고합니다.
+GUI·CLI는 공통 앱 작업을 사용합니다. 명령·작업 순서는 [앱 안내](docs/application_KR.md),
+저장·분석의 근거와 한계는 [케이스](docs/cases_KR.md)·[분석 안내](docs/analysis_KR.md)에
+있습니다. 이 안내는 현재 소스 트리를 설명하며 다운로드한 버전의 기능은 해당 버전의
+동봉 문서를 확인하세요.
 
 ## 현재 앱 실행
 
@@ -123,7 +104,7 @@ python conformance/run.py
 |---|---|
 | [`crates/`](crates/README_KR.md) | Rust 스키마, 네이티브 연결부와 앱 기반 |
 | [`native/`](native/README_KR.md) | C++ 원시 파서·네이티브 라이브러리 어댑터·제한된 디코딩 |
-| [`conformance/`](conformance/README_KR.md) | 전환용 샘플과 호환성 검증 |
+| [`conformance/`](conformance/README_KR.md) | 샘플·호환성·회귀 검증 |
 | [`packaging/`](docs/packaging_KR.md) | 빌드용 독립 패키지 제작과 의존성 검사 |
 | `docs/` | 설계 이유, 의존성 정책과 네이티브 코드의 안전성 규칙 |
 
@@ -142,8 +123,14 @@ README는 처음 실행하는 방법을 안내합니다. `docs/`는 추출 엔�
 | 네이티브 추출 지원 범위 | [Extraction](docs/extraction.md) | [추출 지원 범위](docs/extraction_KR.md) |
 | 케이스 작업 공간 | [Cases](docs/cases.md) | [케이스](docs/cases_KR.md) |
 | 분석·검색·보고서 | [Analysis](docs/analysis.md) | [분석·검색·보고서](docs/analysis_KR.md) |
-| 언어 전환 검증 | [Conformance](conformance/README.md) | [전환 검증](conformance/README_KR.md) |
+| 호환성 검증 | [Conformance](conformance/README.md) | [전환 검증](conformance/README_KR.md) |
 | 현재 GUI·CLI 사용법 | [Rust application](docs/application.md) | [Rust 앱 사용법](docs/application_KR.md) |
 | 독립 설치·검증 | [Packages](docs/packaging.md) | [독립 패키지](docs/packaging_KR.md) |
-
-[Phase 9 최종 인수 검증](docs/finalization_KR.md)
+| 한글 문자·코드페이지 | [Korean encodings](docs/korean-encodings.md) | [한글 인코딩](docs/korean-encodings_KR.md) |
+| HWP·HWPX 버전과 한계 | [HWP/HWPX](docs/hwp.md) | [HWP/HWPX](docs/hwp_KR.md) |
+| PDF 미리보기·내부 개정 | [PDF evidence](docs/pdf-preview-revisions.md) | [PDF 근거](docs/pdf-preview-revisions_KR.md) |
+| 대규모 스캔·감시 | [Large scans](docs/large_scans.md) | [대규모 스캔](docs/large_scans_KR.md) |
+| 전체 검색 범위의 파일 관계 | [Relationships](docs/relationships.md) | [파일 관계](docs/relationships_KR.md) |
+| 명시적 콘텐츠 자격 증명 평가 | [C2PA](docs/c2pa.md) | [C2PA](docs/c2pa_KR.md) |
+| 영속 일괄 메타데이터 정제 사본 | [Batch copies](docs/batch_sanitize.md) | [일괄 정제 사본](docs/batch_sanitize_KR.md) |
+| 보고서의 범위별 검증 | [Advanced reports](docs/advanced-verification.md) | [고급 검증 보고서](docs/advanced-verification_KR.md) |

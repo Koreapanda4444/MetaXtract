@@ -23,6 +23,13 @@ retains active checkpoints; preserve it while a scan is paused. Resume using the
 results are replayed with atomic receipts to close interruption gaps without duplicating records.
 The journal must differ from the case and output files are excluded from discovery.
 
+Content recognition validates the container and document roots rather than trusting extensions.
+HWP 5.0 record/summary and HWPX/OWPML package metadata have a dedicated supported subset;
+protected content and unsupported versions retain evidence without a plaintext claim.
+See [HWP/HWPX version scope](hwp.md). Korean header/body/attachment and OLE property text
+uses complete CP949 or strict EUC-KR with original bytes and explicit failure states;
+see [Korean encoding policy](korean-encodings.md).
+
 For a protected PDF, use `inspect FILE --pdf-password-stdin` or add
 `--pdf-password-stdin` to `scan`. Supply one UTF-8 password on stdin (one terminal newline
 is removed); there is no password argument or environment variable. In the desktop scan
@@ -58,38 +65,30 @@ chain errors with their supporting observations. Certificate path validity is se
 CMS integrity. Revocation and a trusted signing timestamp remain unknown; this evaluation
 does not establish a legal signature profile, signer identity or document truth.
 
-Scan JPEG/PNG files with embedded Content Credentials or standalone `.c2pa` JUMBF stores,
-then use `analyze CASE SCAN --view c2pa` or **Analysis → Content Credentials (C2PA)**.
-The view preserves the manifest/claim/assertion inventory, raw CBOR/JSON packets and observation
-links. JPEG APP11 fragments require consistent headers, consecutive sequence numbers and
-contiguous source segments; PNG `caBX` CRCs are checked. Missing, duplicate, malformed and
-oversized data retain partial evidence with diagnostics. Unknown UUID boxes remain in the raw
-store and are not interpreted. Compressed manifests, other media carriers and remote manifest
-retrieval are outside this extraction adapter.
+Content Credentials assessment accepts embedded JPEG/PNG and supported MP4/MOV/HEIF/HEIC/AVIF
+stores, or an explicitly selected standalone `.c2pa` manifest and original asset. Use
+`analyze CASE SCAN --view c2pa` for stored results or **Analysis → Content Credentials (C2PA)**.
+To assess a new association in an existing writable case:
 
-Semantic CBOR display is bounded to 512 KiB per packet, depth 32 and 20,000 values per request.
-Map order and duplicate/non-text keys are retained; numeric encodings can normalize in the
-display while exact bytes remain in the linked raw packet. JSON assertions retain their text.
-Extraction alone does not authenticate declared actions, ingredients or creator names.
-The isolated worker adds separate scoped results for the COSE claim signature, referenced
-assertion hashes and file binding. ES256/384/512, PS256/384/512 and Ed25519 are supported with
-matching key types, curves and RSA-PSS parameters. Duplicate CBOR/header keys, unknown critical
-headers, mismatched claim payloads and ambiguous JUMBF references fail closed. Both legacy and
-v2 standard claims are supported; each assertion reference must resolve within its manifest.
+```sh
+cargo run -p metaxtract-cli --locked -- c2pa verify selected.c2pa --case investigation.mxcase --original original.bin
+cargo run -p metaxtract-cli --locked -- c2pa verify signed.mp4 --case investigation.mxcase
+```
 
-Simple `c2pa.hash.data` bindings support SHA-256/384/512 and require the exclusions to match
-exactly the embedded JPEG APP11 segments or PNG `caBX` chunk. A signed exclusion that also
-omits pixels is reported as an unsupported policy. Asset changes, altered assertions and altered
-claims produce distinct failures. Standalone stores require their original asset for binding;
-earlier/ingredient manifests are not bound to the current file. Compressed/update manifests,
-BMFF/box/Merkle/soft bindings, external references and redacted assertions remain explicitly
-unsupported. Verification is bounded to 32 manifests, 2 MiB CBOR packets, depth 32 and 50,000
-CBOR values within the stricter scan budgets.
+Selected sources are privately snapshotted and rehashed before saving a new assessment scan;
+filenames and directories never associate a standalone manifest with an asset automatically.
+A missing asset is `external_asset_required`. Raw JUMBF/CBOR/JSON and supporting observations
+remain available. Claim signatures, assertion hashes, supported content binding, local ingredient
+references and local provenance links have separate states. Supported BMFF v2/v3 bindings enforce
+their exact supported mandatory exclusions and offsets; extra exclusions, Merkle policies and
+remote resources remain unsupported or unverified.
 
-`valid_for_claim_bytes`, `valid_referenced_assertion_hashes` and
-`valid_for_supported_asset_ranges` describe these individual checks. Certificate trust,
-timestamps, revocation, ingredient provenance, complete C2PA profile validity and content truth
-remain unverified. The review warns against attributing the displayed declarations to a signer.
+C2PA certificate trust is unknown by default. `--trust-roots PEM --policy-id ID
+--verification-time UNIX_SECONDS` must be provided together to assess only those explicit
+anchors at that time. There is no system-root lookup, automatic evaluation time or network fetch.
+Certificate profile, revocation, timestamp, signer identity, full C2PA conformance and content
+truth remain outside this result. A successful signature or chain is not a single overall
+provenance verdict. See [C2PA scope, supported carriers and limits](c2pa.md).
 
 ## Analysis and delivery
 
@@ -139,12 +138,14 @@ integrity from independently trusted signatures; supply `--public-key PUBLIC` to
 Successful commands write one JSON object to stdout: `{"ok":true,"command":"search","result":...}`.
 `--pretty` changes whitespace only. Help is human-readable. Errors write one JSON object to stderr
 with `ok:false`, `error.kind`, `error.message` and `error.exit_code`; stdout stays empty.
-`--progress` emits newline-delimited `{"event":"scan","data":...}` events to stderr.
+`--progress` emits command-specific JSON lines to stderr: scan events use
+`{"event":"scan","data":...}`, batch events use `{"event":"batch_sanitize","data":...}`,
+and monitoring reports `monitor_progress` with coverage fields.
 Unknown options, duplicate flags and excess positional arguments are rejected before case mutation.
 Native paths are accepted for filesystem arguments; search text must be UTF-8.
 
 Exit codes: **0** completed; **2** invalid arguments; **3** I/O or application failure; **4** invalid
-data/integrity; **5** completed scan with failed/unstable files; **6** durably paused; **130** cancelled.
+data/integrity; **5** completed file workflow with failed/unstable files; **6** durably paused; **130** cancelled.
 `verify-originals` also emits a completed result envelope and exits 4 when any original fails
 verification; inspect `verified`, file counts and issues. A partial or paused scan still emits its successful result envelope, counts and checkpoint IDs.
 A closed output pipe exits cleanly. `case history` and `search` return `items` plus `next`;
@@ -220,19 +221,27 @@ batch. The structured CLI also accepts `id=NUMBER` for an exact record selection
 Opening a native record reconnects its original source when its path belongs to a source root
 previously authorized on this computer. Other cases require choosing the original once; nested
 members require an independently extracted file. Every source must match the recorded size and
-SHA-256 before decoding. Preview reads
-at most 64 MiB, retains at most 64 KiB of hex and 32 KiB of text, and uses a bounded temporary
-snapshot and the bundled parser worker. A path in an imported case alone does not authorize a preview.
+SHA-256 before decoding. Verification streams an immutable temporary snapshot and uses the bundled
+worker. PDF sources may be up to 1 GiB; other previews retain the 64 MiB source limit. Hex is
+limited to 64 KiB and text to 32 KiB. A path in an imported case alone does not authorize a preview.
 
-C++ decodes JPEG/PNG/BMP/GIF/TIFF/WebP and available media codecs to their first RGB frame
+C++ decodes JPEG/PNG/BMP/GIF/TIFF/WebP and supported media codecs to their first RGB frame
 (longest side 256 pixels); audio shows first-frame decode information. Unsupported codecs and
-embedded display transforms are identified. OOXML/ODF previews show bounded body text. PDF
-previews show the first three pages' Standard-14 Latin-font ASCII strings in content order.
-Custom fonts/non-ASCII strings are explicitly omitted and page layout is not rendered. Full raw
-metadata stays in the case; these display limits do not change it. Encrypted/unsupported input
-still offers verified hex and diagnostics. `preview CASE RECORD_ID FILE` exposes the same
-operation in the CLI. Existing checkpoints from another engine fingerprint are not resumed
-under a changed parser build; start a new scan when the extraction engine changes.
+unapplied display transforms are identified. OOXML/ODF previews show bounded body text.
+
+For PDF, select a one-based page and choose **Load page**, or run
+`preview CASE RECORD_ID FILE --page N`. Only that page's content and used mappings are decoded;
+the page total remains the document's declared count. Embedded ToUnicode CMaps support checked
+1–4 byte codes, UTF-16BE destinations, surrogate pairs and character sequences. The unmodified
+Standard-14 ASCII fallback remains available. Unsupported or ambiguous mappings preserve raw
+codes and an explicit reason; no text is inferred from glyph shapes. This is content-order text,
+not page layout or OCR. **Cancel preview** interrupts verification and the worker. Full metadata
+stays in the case. See [PDF preview and internal revisions](pdf-preview-revisions.md).
+
+`analyze CASE SCAN --view revisions` and the PDF revision view compare supported complete Info,
+XMP and attachment snapshots from validated xref/Prev states. Partial or redacted snapshots do
+not prove deletion. These are internal metadata changes, not reconstructed editing chronology.
+Changed engine fingerprints require a new scan instead of resuming an old parser checkpoint.
 
 Scan results retain the first 64 file-error summaries in `result.errors`; total failures remain in
 `summary.failed`, and the complete per-file receipts stay in the case. Progress events also carry
@@ -281,11 +290,18 @@ are leads for review and do not establish common authorship or tampering.
 ## Export and tools
 
 The desktop **Export & tools** menu runs CSV/JSONL exports for the current filter or selected IDs,
-custom redaction previews/profile saving, bilingual HTML/JSON reports and optional comparison
+custom redaction previews/profile saving, English/Korean/bilingual HTML/JSON reports and optional comparison
 baselines. Redaction creates derivatives; the stored originals remain available. Signed reports
 require a separate new receipt path. **Verify report receipt** checks the report's exact bytes and
 signature against an independently trusted public PEM. The CLI equivalent is
 `verify-report REPORT RECEIPT PUBLIC_PEM`.
+
+Reports include `advanced_verification` summaries derived from the same PDF signature, C2PA and
+internal revision assessments as the desktop and `analyze` views. `--language en|ko|bilingual`
+changes labels without changing machine states. Profiles apply before these summaries: hidden
+certificate identities, fingerprints, historical Info/XMP and encoded payloads stay withheld;
+redacted partial history cannot prove a deletion. Generating a report does not rerun verification
+against an absent original. See [advanced report scope and privacy](advanced-verification.md).
 
 Encrypted Ed25519 keys, exact-file signatures and trusted verification use masked password input;
 the input is cleared when an operation starts and key passwords are never saved in preferences.
@@ -318,18 +334,20 @@ overwritten. Pause an active scan before reports, bundle operations, imports or 
    Reopen the snapshot into a new case and verify it before removing a working copy. A portable
    case snapshot contains the database; original evidence is managed separately.
 
-Replace `metaxtract` below with its full executable path, `./metaxtract` on Unix or
-`.\metaxtract.exe` in Windows PowerShell. Commands return IDs for the following operation:
+The examples below run the source checkout through Cargo. For a packaged application, use
+`./MetaXtract --cli` on Linux or `.\MetaXtract.exe --cli` in Windows PowerShell before the same
+command arguments; macOS CLI paths are listed in [packaging](packaging.md). Use the returned IDs
+for following operations.
 
 ```text
-metaxtract scan evidence --case investigation.mxcase --progress
-metaxtract case history investigation.mxcase
-metaxtract search investigation.mxcase SCAN_ID --limit 64
-metaxtract verify investigation.mxcase
-metaxtract report investigation.mxcase SCAN_ID report.html --analyst Analyst
-metaxtract bundle export investigation.mxcase snapshot.zip
-metaxtract bundle verify snapshot.zip
-metaxtract bundle open snapshot.zip reopened.mxcase
+cargo run -p metaxtract-cli --locked -- scan evidence --case investigation.mxcase --progress
+cargo run -p metaxtract-cli --locked -- case history investigation.mxcase
+cargo run -p metaxtract-cli --locked -- search investigation.mxcase SCAN_ID --limit 64
+cargo run -p metaxtract-cli --locked -- verify investigation.mxcase
+cargo run -p metaxtract-cli --locked -- report investigation.mxcase SCAN_ID report.html --analyst Analyst
+cargo run -p metaxtract-cli --locked -- bundle export investigation.mxcase snapshot.zip
+cargo run -p metaxtract-cli --locked -- bundle verify snapshot.zip
+cargo run -p metaxtract-cli --locked -- bundle open snapshot.zip reopened.mxcase
 ```
 
 **Import an earlier case:** create a writable Rust case, choose **Import into case**, and select
@@ -346,14 +364,14 @@ lost, completed case records remain readable but the missing checkpoint cannot b
 ## Original verification, evidence delivery and cache
 
 ```bash
-metaxtract scan evidence --case investigation.mxcase --include-hidden --decode-previews --cache on
-metaxtract verify-originals investigation.mxcase SCAN_ID evidence
-metaxtract export-evidence investigation.mxcase SCAN_ID evidence selected.zip --query 'path=evidence.txt'
-metaxtract verify-evidence selected.zip
-metaxtract analyze investigation.mxcase SCAN_ID --view locations --format geojson --output locations.geojson
-metaxtract analyze investigation.mxcase SCAN_ID --view similar --threshold 8
-metaxtract doctor --case investigation.mxcase
-metaxtract cache purge investigation.mxcase.cache.sqlite
+cargo run -p metaxtract-cli --locked -- scan evidence --case investigation.mxcase --include-hidden --decode-previews --cache on
+cargo run -p metaxtract-cli --locked -- verify-originals investigation.mxcase SCAN_ID evidence
+cargo run -p metaxtract-cli --locked -- export-evidence investigation.mxcase SCAN_ID evidence selected.zip --query 'path=evidence.txt'
+cargo run -p metaxtract-cli --locked -- verify-evidence selected.zip
+cargo run -p metaxtract-cli --locked -- analyze investigation.mxcase SCAN_ID --view locations --format geojson --output locations.geojson
+cargo run -p metaxtract-cli --locked -- analyze investigation.mxcase SCAN_ID --view similar --threshold 8
+cargo run -p metaxtract-cli --locked -- doctor --case investigation.mxcase
+cargo run -p metaxtract-cli --locked -- cache purge investigation.mxcase.cache.sqlite
 ```
 
 The desktop Workflows menu exposes original verification, selected evidence export, archive
@@ -402,9 +420,11 @@ separate. The offline coordinate plot supports panning, clusters and explicitly 
 Duplicate review offers paired, size/SHA-256-verified previews of locally authorized originals. Findings
 keep extraction status, anomaly severity, conflicts and parser diagnostics distinct.
 
-**Relationships** builds a bounded graph of the first 200 matching files (up to 4,000 links). Digest/size
-agreement is distinguished from shared metadata values, which do not prove a relationship or authorship.
-Group edges form a deterministic spanning star. **Changes across scans** tracks one evidence path across
+**Relationships** indexes the complete current query/selection in a temporary disk-backed index.
+The 200-node/4,000-link limits apply to a displayed neighborhood, not to the analyzed input.
+Search the whole index, expand groups or change the focused file to page through other members.
+Digest/size agreement and shared metadata remain distinct evidence; neither proves authorship.
+Role anchors and spanning stars avoid constructing every pair. See [relationship coverage](relationships.md). **Changes across scans** tracks one evidence path across
 2–16 selected scans, ordered by scan start time, with field and claim changes. Missing records do not prove
 file deletion; equal paths do not prove identity. Graph/history snapshots retain their scan IDs and case
 revision. Rebuild them after changing scope or evidence. These views do not alter original records.
@@ -429,7 +449,7 @@ The Case workspace's version panel offers **Check for updates**. Only a click co
 
 Sanitized image copies
 ----------------------
-`metaxtract sanitize INPUT OUTPUT` (GUI: Export and tools → Create sanitized copy)
+`cargo run -p metaxtract-cli --locked -- sanitize INPUT OUTPUT` (GUI: Export and tools → Create sanitized copy)
 creates a new JPEG, PNG or WebP. It removes non-rendering metadata, comments,
 previews and trailing bytes without re-encoding image data. Orientation, resolution,
 color profiles and animation remain. A native rendering digest is checked before
@@ -464,34 +484,52 @@ Rust then checks the original's identity/full hashes again and atomically publis
 with no-clobber semantics. Failure or cancellation drops the candidate. A successful
 receipt proves these checks, not that every possible identifying fact was found.
 
+Batch metadata-removal copies
+----------------------------
+Use `sanitize-batch create JOB OUTPUT [INPUT...]`, optionally adding `--folder ROOT` or
+`--case CASE --scan SCAN --source-root ROOT --query TEXT`, then `sanitize-batch run JOB`.
+The desktop's batch-copy panel provides the same file/folder/search selection, output folder,
+filename suffix, collision policy and explicit signature consent. `status`, `resume`,
+`--retry-failed` and `--stop-after-files N` preserve a fixed, reviewable selection.
+
+Each file has its own state and immutable receipt. Cancellation leaves unattempted rows pending;
+unsupported or damaged input does not hide other successes. Resume rechecks original/copy hashes
+and committed receipts, and never overwrites an existing output. A copy published without a
+committed receipt is preserved for review. Job files contain source paths and hashes.
+See [batch workflow, limits and recovery](batch_sanitize.md).
+
 Incremental rescanning
---------------------------
-`metaxtract rescan ROOT --case CASE --baseline SCAN_ID`, or Scan queue →
-Rescan selected scan, creates a new scan while retaining the baseline. Each selected
-file is reopened and fully hashed. The existing metadata cache independently checks
-engine/options/filename/content identity before reuse. Same-size changes with a
-restored modification time cannot use stale results. A bounded inventory (10,000
-files / 4 MiB) compares added, changed, replaced, unchanged and removed files and
-reports actual cache hits. Root identity must match. Additions and removals are asserted only for
-complete compatible baseline inventories; interrupted/limited/incompatible comparisons mark
-absent files unverified. Authenticated PDF sessions and checkpoint resume are separate
-from incremental rescans. Older scans without an inventory require a new baseline.
+---------------------
+`cargo run -p metaxtract-cli --locked -- rescan ROOT --case CASE --baseline SCAN_ID`, or Scan queue → Rescan selected scan,
+creates a new scan while retaining the baseline. Each selected file is reopened and fully hashed;
+cache reuse independently checks engine/options/native filename/content. Restoring a modification
+time cannot authorize a stale result.
+
+Inventories use `<case>.inventory.sqlite`, compared in indexed pages of 128 entries with a 4 MiB
+retained-page budget. A version-two receipt anchors the inventory nonce, root, engine/options,
+counts and full SHA-256 seal; it no longer embeds a 10,000-file/4 MiB inline inventory. Older
+version-one inline receipts remain readable. Missing, corrupted, unsealed or incompatible
+baselines leave comparisons unverified. Confirmed additions/removals require complete compatible
+coverage. Keep the sidecar if later rescans need that baseline; the case remains readable without
+it. See [inventory integrity and large-scan limits](large_scans.md).
 
 Optional directory monitoring
-----------------------------------
+-----------------------------
 Monitoring is off by default. Choose Scan queue → Monitor selected directory, or
-`metaxtract watch ROOT --case CASE [--interval-ms 5000 --polls N]`. CLI monitoring
-continues until interrupted unless a positive poll count is supplied. GUI polling
-runs in a background thread and offers pause/resume/stop; changing/closing the case
-or window drops the monitor. Resume requires a full rescan to cover the paused gap.
-Notifications are deduplicated and coalesced into one pending root rescan. Queue
-overflow requests a full rescan instead of silently losing events. Actual analysis
-reopens files and verifies identity/full hashes through the normal scanner/cache.
+`cargo run -p metaxtract-cli --locked -- watch ROOT --case CASE [--interval-ms 5000 --polls N --progress]`. CLI monitoring
+continues until interrupted unless a positive poll count is supplied. The GUI offers
+pause/resume/stop and ends the watch on case/window close. Notifications request capability-based
+rescans; analysis still reopens and fully hashes originals through the normal scanner.
 
-Portable polling checks selected files using full SHA-256, not only timestamps.
-Default limits are 10,000 files, 20,000 directory entries, 32 MiB per hashed file,
-64 MiB hashed per poll and 10 seconds per poll. Coverage is explicitly incomplete
-when permissions, unsupported entries, size or time budgets prevent a complete
-snapshot; absent entries are not reported as confirmed removals in that state.
-Case/checkpoint/cache artifacts are excluded to avoid self-triggered rescans.
-No runtime dependency, background service or OS-specific event path is trusted.
+`<case>.monitor.sqlite` retains discovery/comparison cursors, the active file offset and a fixed-size
+content checkpoint. Work advances across polls: chunks are at most 1 MiB, within 64 MiB of source
+bytes, 512 work steps and 10 seconds per poll. The old 32 MiB per-file monitoring ceiling does not
+apply. The chunk-chain identity includes ordered positions/lengths; it is not a standard whole-file
+SHA-256 or an extraction-cache key. Unix ctime and available Windows ChangeTime detect source
+changes; a missing change token cannot justify a multipoll stability claim.
+
+Restart and pause gaps, permissions, mutation, limits and queue overflow remain explicit through
+progress/coverage reasons and rescan requests. An incomplete cycle cannot prove removal. Discovery
+restarts when directory handles cannot survive process restart, and an interrupted active file
+rechecks its prefix. Case/journal/inventory/monitor/cache and their SQLite auxiliary files are
+excluded. See [durable monitoring and coverage gaps](large_scans.md).

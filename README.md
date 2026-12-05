@@ -9,53 +9,37 @@ and memory efficiency matter without sacrificing coverage or accuracy.
 The application uses Rust and C++. Responsibilities are divided by task: C++ parses, decodes, and extracts raw metadata; Rust manages the application and analyzes
 the results.
 
-## Current status
+## Inspect and analyze local evidence
 
-The Rust desktop and CLI provide the current application workflows. The Rust/C++ engine
-includes bounded input, schema/bridge contracts, content detection, deep image/RAW and audio
-metadata, media inspection/decoding, PDF structure/security, Office documents and EML/MIME.
+Scan files or folders, keep a resumable case, and inspect original metadata beside its source
+bytes, parser identity and decoding status. Search and compare stored records, review timelines,
+offline locations, duplicates and findings, and browse relationships across the complete selected
+search scope. Unsupported formats and partial extraction remain visible.
 
-Native archive readers handle ZIP, TAR, 7z and common compressed streams. Rust recurses through
-archives, attachments and OLE streams under shared limits and preserves virtual evidence paths.
-Executable/script, font/ebook/package, DICOM and geospatial adapters retain raw metadata and
-explicitly identify unsupported encodings or transforms.
+Supported subsets include images/RAW, audio/video, PDF, Office/OLE, HWP/HWPX, EML/MIME,
+archives and several executable, font, DICOM and geographic formats. Korean email and document
+properties use complete CP949 and strict EUC-KR decoding with retained original bytes.
+See [extraction coverage](docs/extraction.md) for format and version limits.
 
-Rust reconciles image claims and preserves unknown fields and separate backend claims.
-The Rust core now provides safe traversal, streaming SHA-256/BLAKE3 hashing, bounded parallel
-scanning, content-addressed caching, incremental SQLite persistence, durable pause/resume and
-bundled parser-process isolation. IO buffers are reused, work is scheduled within a bounded cost
-window, and completed records are committed in short batches.
+PDF previews decode a selected page using supported embedded ToUnicode mappings; they do not
+render page layout or perform OCR. Internal revision views compare supported historical PDF
+metadata and attachments with their original object evidence. PDF signatures and Content
+Credentials (C2PA) retain separate integrity, content-binding and explicit certificate-policy
+results. These are scoped assessments, not complete C2PA conformance or proof of content truth.
 
-The Rust [case storage library](docs/cases.md) provides a single-file workspace,
-lossless metadata persistence, indexed paging, history and annotations, Python
-case/JSONL/signed-bundle imports, hash-chained auditing, encrypted signing keys,
-and verified portable case snapshots. It can open cases independently of native parsers.
+Create verified metadata-removal copies individually or as durable batch jobs. Existing files
+are never overwritten; batch resume rechecks completed copies and their receipts. Incremental
+rescanning and opt-in directory monitoring retain disk-backed progress and expose coverage gaps.
 
-The Rust desktop and CLI provide scanning, durable pause/resume, paged records, raw/provenance
-inspection, structured search, comparison, timeline, offline locations, duplicates and findings.
-The desktop also provides redaction previews, CSV/JSONL exports, HTML/JSON reports, encrypted
-keys/signatures, case bundles, imports, audit verification and parser diagnostics.
-See [native extraction coverage](docs/extraction.md) for supported fields and limitations.
+Export selected CSV/JSONL records, privacy derivatives, HTML/JSON investigation reports and
+verified case bundles. Reports include the same scoped signature, C2PA and revision states used
+by the analysis views, with English, Korean or bilingual labels. Redaction does not change stored
+original records or remove visible information from source files.
 
-Advanced workflows also provide linked Extended XMP and sidecar/export associations,
-PDF password input, scoped PDF CMS and C2PA verification, new metadata-sanitized copies,
-full-hash incremental rescanning and optional directory monitoring. Integrity, content binding
-and certificate trust have separate outcomes. C2PA verification covers a bounded subset;
-it does not establish complete profile conformance, identity or the truth of visible content.
-Use **Export and tools → Create sanitized copy**, **Scan queue → Rescan selected scan**,
-or **Monitor selected directory**. Originals remain separate from new outputs.
-
-The Python application has been retired after captured-field and workflow acceptance checks.
-Its source remains in Git history; the input corpus, expected fields and genuine earlier case
-artifacts remain in [conformance](conformance/README.md) for continued compatibility verification.
-
-The Rust [analysis library](docs/analysis.md) provides normalization, field lineage and timelines,
-claim validation, findings, exact/content/visual similarity, offline geographic analysis, scan/field
-comparison, structured case search, redaction previews, selected CSV/JSONL/evidence exports, and
-HTML/JSON investigation reports with optional signing receipts. GUI and CLI use the shared
-application operations; see the application guide for available commands and analysis limits.
-
-See the [Rust application guide](docs/application.md) for the new CLI and Rust desktop.
+The desktop and CLI use shared application operations. The [application guide](docs/application.md)
+contains commands and workflows; [case storage](docs/cases.md) and [analysis](docs/analysis.md)
+explain persistence, evidence and limits. This guide describes the current source tree; check the
+downloaded version's own documentation for its available features.
 
 ## Run the current application
 
@@ -119,7 +103,7 @@ see the documented coverage and limits. No separate root test directory is requi
 |---|---|
 | [`crates/`](crates/README.md) | Rust schema, native bridge, and application foundation |
 | [`native/`](native/README.md) | C++ raw parsers, native library adapters, and bounded decoding |
-| [`conformance/`](conformance/README.md) | Fixtures and compatibility checks for the migration |
+| [`conformance/`](conformance/README.md) | Fixtures, compatibility and regression checks |
 | [`packaging/`](docs/packaging.md) | Build-time standalone assembly and dependency inspection |
 | `docs/` | Design decisions, dependency policy, and native safety contracts |
 
@@ -138,8 +122,14 @@ counterparts; update both when behavior or design changes.
 | Native extraction coverage | [Extraction](docs/extraction.md) | [추출 지원 범위](docs/extraction_KR.md) |
 | Case workspaces | [Cases](docs/cases.md) | [케이스](docs/cases_KR.md) |
 | Analysis, search and reports | [Analysis](docs/analysis.md) | [분석·검색·보고서](docs/analysis_KR.md) |
-| Migration verification | [Conformance](conformance/README.md) | [전환 검증](conformance/README_KR.md) |
+| Compatibility verification | [Conformance](conformance/README.md) | [전환 검증](conformance/README_KR.md) |
 | Current GUI and CLI | [Rust application](docs/application.md) | [Rust 앱 사용법](docs/application_KR.md) |
 | Standalone installation and verification | [Packages](docs/packaging.md) | [독립 패키지](docs/packaging_KR.md) |
-
-[Phase 9 final acceptance](docs/finalization.md)
+| Korean text and codepages | [Korean encodings](docs/korean-encodings.md) | [한글 인코딩](docs/korean-encodings_KR.md) |
+| HWP/HWPX versions and limits | [HWP/HWPX](docs/hwp.md) | [HWP/HWPX](docs/hwp_KR.md) |
+| PDF preview and internal revisions | [PDF evidence](docs/pdf-preview-revisions.md) | [PDF 근거](docs/pdf-preview-revisions_KR.md) |
+| Large scans and monitoring | [Large scans](docs/large_scans.md) | [대규모 스캔](docs/large_scans_KR.md) |
+| Whole-query file relationships | [Relationships](docs/relationships.md) | [파일 관계](docs/relationships_KR.md) |
+| Explicit Content Credentials assessment | [C2PA](docs/c2pa.md) | [C2PA](docs/c2pa_KR.md) |
+| Durable batch metadata-removal copies | [Batch copies](docs/batch_sanitize.md) | [일괄 정제 사본](docs/batch_sanitize_KR.md) |
+| Scoped verification in reports | [Advanced reports](docs/advanced-verification.md) | [고급 검증 보고서](docs/advanced-verification_KR.md) |

@@ -12,6 +12,26 @@ without migrations or recovery writes. A writable open upgrades known older Rust
 schemas in one transaction; unknown future schemas are rejected. Python cases are
 kept intact and imported into a new Rust case rather than changed in place.
 
+## Related local state
+
+The single-file case contains metadata and assessment receipts; resumable scanning and live
+monitoring also use separate local state. Preserve the needed files when moving a paused
+workflow, and stop its writer before copying SQLite state and auxiliary files.
+
+| State | Location and role |
+| --- | --- |
+| Scan checkpoint | `<case>.scan.sqlite`, or the explicitly selected journal; active tasks and completed receipts |
+| Incremental inventory | `<case>.inventory.sqlite`; paged rows with a nonce/seal anchored by the case inventory receipt |
+| Directory monitoring | `<case>.monitor.sqlite`; durable discovery/hash/comparison cursors and explicit coverage gaps |
+| Extraction cache | `<case>.cache.sqlite`; independently evictable cache, not the baseline inventory |
+| Batch copies | Separately selected job directory; manifest, sequenced journal and immutable per-file receipts |
+
+Version-two inventory receipts do not embed the full file list. Missing/substituted/unsealed
+sidecars do not prove removals; the stored case remains readable. Older inline receipts remain
+readable. Temporary relationship indexes are rebuilt for their bound query/revision and are not
+case snapshots. See [large scans](large_scans.md), [relationships](relationships.md) and
+[batch recovery](batch_sanitize.md).
+
 ## Metadata records
 
 Begin a scan with `begin_scan`, append `ExtractionRecord` values with
@@ -111,13 +131,26 @@ scrypt work, and 5,000,000 PBKDF2 iterations. Named case identities contain only
 public PEM keys and SHA-256 fingerprints; registering a different key under an
 existing name is rejected and identity changes join the audit trail.
 
+## Stored advanced assessments
+
+Explicit standalone C2PA/asset assessment creates a new scan with canonical observations, selected
+source descriptors and an association receipt. Original source files remain external and unchanged.
+PDF signature and internal revision evidence likewise remains in typed records. Desktop analysis
+and reports project these stored states; a successful case checksum does not make an unknown
+certificate trusted or turn partial historical extraction into a complete edit history.
+[Advanced report privacy](advanced-verification.md) applies to derivative reports, not to the
+original case or complete case bundle.
+
 ## Portable snapshots
 
 `export_snapshot` takes a consistent SQLite backup, verifies its audit and payloads,
 and streams the complete case into a ZIP containing `case.sqlite`, `manifest.json`,
 and an optional Ed25519 `signature.json`. It includes scans, typed metadata,
 history, notes, annotations, filters, import proofs, public identities, and audit
-history. Private key files and source evidence outside the case are not embedded.
+history. Private key files, source files outside the case, external scan/inventory/monitor/cache sidecars
+and separate batch-job directories are not embedded. Raw metadata and retained payloads already
+stored in the case remain in this complete snapshot; a report/export privacy profile does not
+redact the case bundle.
 Export works on read-only cases and does not change their revision or audit head.
 
 `verify_snapshot` checks the exact member inventory, sizes, hashes, signature trust,

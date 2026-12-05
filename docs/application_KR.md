@@ -1,19 +1,5 @@
 # Rust 앱
 
-미디어와 `.xmp` 사이드카를 함께 스캔한 뒤 `analyze CASE SCAN --view relationships`나
-데스크톱 관계 그래프를 사용하세요. XMP 필드는 자체 원본 파일·원시 패킷을 보존합니다.
-같은 폴더의 파일명 연결은 후보이며 원본이 여러 개면 모호성을 표시합니다. 공통 XMP
-DocumentID·OriginalDocumentID 연결은 양쪽 관찰값 식별자를 보존하는 선언된 메타데이터
-관계이며 촬영자 인증이 아닙니다. 원본의 필드를 덮어쓰지 않습니다.
-
-Live Photo는 Apple MakerNote와 QuickTime의 공통 콘텐츠 식별자로 사진·동영상을 연결합니다.
-파일명만 같으면 후보로 표시하며 양쪽 식별자가 다르면 파일명 연결도 제외합니다.
-Google Takeout JSON을 원본과 함께 스캔하면 같은 폴더 안에서 선언된 `title`로 연결하므로
-JSON 파일명이 잘렸어도 처리합니다. 촬영 시각은 내보내기 생성 시각 대신 `photoTakenTime`을
-사용합니다. 위치는 JSON 출처를 유지하며 위도·경도 0/0은 모호한 값으로 표시합니다.
-원시 JSON을 보존하고 잘못된 내보내기에는 진단을 남깁니다. 앨범 정보만 있는 JSON은
-연결하지 않습니다. 모든 연결은 확인되지 않은 메타데이터 근거입니다.
-
 [English](application.md) | [한국어](application_KR.md)
 
 명령행 앱과 전용 파서를 함께 빌드합니다.
@@ -36,6 +22,12 @@ OLD_SCAN NEW_SCAN`은 저장된 스캔을 비교합니다. 케이스 명령으�
 `--resume RUN --scan CASE_SCAN_ID`로 재개하고 저널 경로를 바꿨다면 `--journal PATH`도
 지정합니다. 완료 결과와 원자적 영수증을 대조해 중단 구간을 복구하며 중복 저장을 방지합니다.
 저널과 케이스는 다른 파일이어야 하며 출력 파일은 탐색에서 제외합니다.
+
+문서 인식은 확장자 대신 컨테이너·실제 문서 루트를 확인합니다. HWP 5.0 기록·요약과
+HWPX/OWPML 패키지는 전용 지원 범위를 사용하고 보호 내용·미지원 버전은 평문 성공으로
+표시하지 않습니다. [HWP/HWPX 버전 범위](hwp_KR.md)를 참고하세요. 한글 이메일의 헤더·
+본문·첨부명과 OLE 속성은 전체 CP949 또는 엄격한 EUC-KR로 해석하고 원본·실패 상태를
+보존합니다. [한글 인코딩 정책](korean-encodings_KR.md)에 별칭과 한계를 정리합니다.
 
 암호 PDF는 `inspect FILE --pdf-password-stdin` 또는 `scan`의 같은 옵션으로 처리합니다.
 표준 입력으로 UTF-8 암호 한 개를 전달하며 끝의 줄바꿈 한 개는 제거합니다. 암호를 인자나
@@ -70,37 +62,45 @@ ByteRange 네 항목을 확인한 뒤 해당 원본 바이트의 CMS 서명 속�
 인증서 경로의 유효성과 CMS 무결성은 별개입니다. 폐기 여부와 신뢰할 수 있는 서명
 타임스탬프는 미확인이며 법적 서명 규격·서명자 신원·문서 내용의 진실을 입증하지 않습니다.
 
-콘텐츠 자격 증명이 내장된 JPEG·PNG 또는 독립 `.c2pa` JUMBF 저장소를 스캔한 뒤
-`analyze CASE SCAN --view c2pa` 또는 **분석 → 콘텐츠 자격 증명 (C2PA)**를 사용하세요.
-매니페스트·주장·속성 목록과 원시 CBOR·JSON 패킷, 근거 관찰값 연결을 보존합니다.
-JPEG APP11 조각은 헤더 일치·연속 순번·파일 내 연속 배치를 확인하고 PNG `caBX`의
-CRC도 검사합니다. 누락·중복·잘못된 구조·크기 제한은 부분 근거와 진단을 남깁니다.
-알 수 없는 UUID 박스는 원시 저장소에 남기고 해석하지 않습니다. 압축 매니페스트·다른
-미디어의 저장 형식·원격 매니페스트 조회는 이 추출기의 지원 범위 밖입니다.
+콘텐츠 자격 증명은 내장 JPEG·PNG와 지원되는 MP4·MOV·HEIF·HEIC·AVIF 저장소,
+또는 명시적으로 고른 독립 `.c2pa` 매니페스트·원본 자산을 평가합니다.
+저장한 결과는 `analyze CASE SCAN --view c2pa` 또는 **분석 → 콘텐츠 자격 증명 (C2PA)**에서
+검토합니다. 기존 쓰기 가능한 케이스에 새 연결을 평가하려면 다음을 사용합니다.
 
-CBOR 의미 표시는 패킷당 512 KiB·깊이 32·요청당 값 20,000개로 제한합니다.
-맵 순서·중복 키·문자열이 아닌 키를 유지합니다. 표시 과정에서 숫자 표현이 정규화될 수
-있지만 정확한 바이트는 연결된 원시 패킷에 남습니다. JSON은 원문을 보존합니다.
-추출만으로 선언된 작업·재료·작성자를 인증하지 않습니다. 격리 프로세스가 COSE 주장
-서명·참조한 주장 해시·파일 바인딩 결과를 각각 추가합니다. ES256/384/512·PS256/384/512·
-Ed25519를 지원하며 키 유형·곡선·RSA-PSS 매개변수가 맞아야 합니다. 중복 CBOR·헤더 키,
-알 수 없는 필수 헤더, 주장 바이트 불일치와 모호한 JUMBF 참조를 허용하지 않습니다.
-기존·v2 표준 주장을 지원하며 주장 참조는 같은 매니페스트 안에서 해석되어야 합니다.
+```sh
+cargo run -p metaxtract-cli --locked -- c2pa verify selected.c2pa --case investigation.mxcase --original original.bin
+cargo run -p metaxtract-cli --locked -- c2pa verify signed.mp4 --case investigation.mxcase
+```
 
-단순 `c2pa.hash.data` 바인딩은 SHA-256/384/512를 지원하고 제외 범위가 내장된 JPEG
-APP11 조각 또는 PNG `caBX` 청크와 정확히 같아야 합니다. 픽셀까지 제외한 서명된 정책은
-미지원으로 표시합니다. 파일·주장·원본 주장 바이트의 변경을 구분합니다. 독립 저장소는
-바인딩에 원본 미디어가 필요하며 이전·재료 매니페스트를 현재 파일에 연결하지 않습니다.
-압축·업데이트 매니페스트, BMFF·박스·머클·소프트 바인딩, 외부 참조와 삭제된 주장은
-미지원으로 남깁니다. 최대 매니페스트 32개·CBOR 패킷 2 MiB·깊이 32·CBOR 값 50,000개와
-스캔의 더 엄격한 자원 제한을 적용합니다.
+선택한 원본의 비공개 스냅샷을 만들고 저장 직전 다시 해시를 확인한 뒤 새 평가 스캔을
+저장합니다. 파일명·폴더만으로 독립 매니페스트와 자산을 자동 연결하지 않습니다. 원본이
+없으면 `external_asset_required`입니다. 원시 JUMBF·CBOR·JSON과 근거 관찰값을 보존하고
+주장 서명·주장 해시·지원되는 내용 바인딩·로컬 재료 참조·로컬 이력 연결을 별도 상태로
+표시합니다. 지원하는 BMFF v2/v3 바인딩은 정해진 필수 제외 범위·위치를 검사하며 추가
+제외·머클 정책·원격 자료는 미지원·미검증으로 남깁니다.
 
-`valid_for_claim_bytes`·`valid_referenced_assertion_hashes`·
-`valid_for_supported_asset_ranges`는 각각의 검사를 뜻합니다. 인증서 신뢰·타임스탬프·
-폐기·재료 출처·전체 C2PA 규격 유효성·내용의 진실은 미검증입니다. 검토 화면에서도
-표시한 선언을 서명자의 사실로 귀속하지 않도록 경고합니다.
+C2PA 인증서 신뢰는 기본적으로 미확인입니다. `--trust-roots PEM --policy-id ID
+--verification-time UNIX_SECONDS`를 함께 지정해야 해당 기준 인증서와 평가 시각만
+사용합니다. 시스템 루트·자동 평가 시각·네트워크 조회는 사용하지 않습니다. 인증서 프로필·
+폐기·타임스탬프·서명자 신원·전체 C2PA 규격 적합성·내용의 진실은 이 결과의 범위 밖입니다.
+서명이나 인증서 경로 성공을 전체 출처의 단일 판정으로 쓰지 않습니다.
+[지원 저장 형식·정책·한도](c2pa_KR.md)를 참고하세요.
 
 ## 분석과 결과 전달
+
+미디어와 `.xmp` 사이드카를 함께 스캔한 뒤 `analyze CASE SCAN --view relationships`나
+데스크톱 관계 그래프를 사용하세요. XMP 필드는 자체 원본 파일·원시 패킷을 보존합니다.
+같은 폴더의 파일명 연결은 후보이며 원본이 여러 개면 모호성을 표시합니다. 공통 XMP
+DocumentID·OriginalDocumentID 연결은 양쪽 관찰값 식별자를 보존하는 선언된 메타데이터
+관계이며 촬영자 인증이 아닙니다. 원본의 필드를 덮어쓰지 않습니다.
+
+Live Photo는 Apple MakerNote와 QuickTime의 공통 콘텐츠 식별자로 사진·동영상을 연결합니다.
+파일명만 같으면 후보로 표시하며 양쪽 식별자가 다르면 파일명 연결도 제외합니다.
+Google Takeout JSON을 원본과 함께 스캔하면 같은 폴더 안에서 선언된 `title`로 연결하므로
+JSON 파일명이 잘렸어도 처리합니다. 촬영 시각은 내보내기 생성 시각 대신 `photoTakenTime`을
+사용합니다. 위치는 JSON 출처를 유지하며 위도·경도 0/0은 모호한 값으로 표시합니다.
+원시 JSON을 보존하고 잘못된 내보내기에는 진단을 남깁니다. 앨범 정보만 있는 JSON은
+연결하지 않습니다. 모든 연결은 확인되지 않은 메타데이터 근거입니다.
 
 `scan` 또는 `case history`가 반환하는 스캔 ID를 사용합니다.
 
@@ -134,12 +134,13 @@ cargo run -p metaxtract-cli -- bundle open snapshot.zip reopened.mxcase
 성공하면 표준 출력에 `{"ok":true,"command":"search","result":...}` JSON 객체 하나를 씁니다.
 `--pretty`는 공백만 바꿉니다. 도움말은 사람이 읽는 텍스트입니다. 오류는 표준 오류에
 `ok:false`, `error.kind`, `error.message`, `error.exit_code`가 있는 JSON 객체로 출력하며
-표준 출력은 비웁니다. `--progress`는 `{"event":"scan","data":...}` JSON을 표준 오류에 한 줄씩
-출력합니다. 알 수 없는 옵션·중복 옵션·초과 인수는 케이스를 수정하기 전에 거부합니다.
+표준 출력은 비웁니다. `--progress`는 명령별 JSON을 표준 오류에 한 줄씩 출력합니다. 스캔은
+`{"event":"scan","data":...}`, 일괄 사본은 `{"event":"batch_sanitize","data":...}`,
+감시는 `monitor_progress`와 범위 필드를 사용합니다. 알 수 없는 옵션·중복 옵션·초과 인수는 케이스를 수정하기 전에 거부합니다.
 파일 경로는 운영체제 원래 표현을 지원하며 검색 문구는 UTF-8이어야 합니다.
 
 종료 코드: **0** 완료, **2** 잘못된 인수, **3** 입출력·애플리케이션 오류, **4** 데이터·무결성
-검증 오류, **5** 실패·불안정 파일이 있는 스캔 완료, **6** 안전하게 일시 정지, **130** 취소입니다.
+검증 오류, **5** 실패·불안정 파일이 있는 파일 작업 종료, **6** 안전하게 일시 정지, **130** 취소입니다.
 부분 완료·정지도 성공 결과 객체에 집계와 체크포인트 ID를 남깁니다. 출력 파이프가 닫히면
 정상 종료합니다. `case history`와 `search`는 `items`와 `next`를 반환하며 케이스가 변경되면
 페이지 탐색을 처음부터 다시 시작해야 합니다. `--pause-after N`은 최소 N개 파일 완료 후
@@ -216,19 +217,28 @@ cargo run -p metaxtract-gui --locked -- investigation.mxcase
 
 네이티브 레코드를 열면 이 컴퓨터에서 허용한 원본 경로의 파일을 자동으로 다시 연결합니다.
 그 밖의 케이스는 원본을 한 번 선택해야 하며 중첩 멤버는 별도로 추출한 파일을 선택합니다.
-파일 크기와 SHA-256이 기록과 일치해야 디코딩합니다. 최대 64 MiB를 읽고 16진수는 64 KiB, 텍스트는
-32 KiB까지 표시하며 제한된 임시 스냅샷과 전용 파서 프로세스를 사용합니다. 가져온 케이스에
-적힌 경로만으로 자동 미리보기를 허용하지 않습니다.
+파일 크기와 SHA-256이 기록과 일치해야 디코딩합니다. 스트리밍으로 불변 임시 스냅샷을
+검증하고 전용 파서 프로세스를 사용합니다. PDF 원본은 최대 1 GiB, 그 밖의 미리보기는
+64 MiB이며 16진수 64 KiB·텍스트 32 KiB까지 표시합니다. 가져온 케이스의 경로만으로
+자동 미리보기를 허용하지 않습니다.
 
-JPEG·PNG·BMP·GIF·TIFF·WebP와 지원되는 미디어 코덱은 C++에서 첫 RGB 프레임을 디코딩합니다
-(긴 변 최대 256픽셀). 오디오는 첫 프레임의 디코딩 정보를 보여 줍니다. 미지원 코덱과
-적용하지 못한 내장 표시 변환은 명시합니다. OOXML·ODF는 제한된 본문 텍스트를 표시합니다.
-PDF는 처음 3페이지에서 Standard-14 라틴 글꼴의 ASCII 문자열을 내용 순서대로 표시합니다.
-사용자 정의 글꼴·비ASCII 문자는 명시적으로 생략하며 페이지 배치를 렌더링하지 않습니다.
-전체 원본 메타데이터는 케이스에 유지하며 표시 한도로 변경하지 않습니다. 암호화·미지원
-입력도 검증한 16진수와 진단을 볼 수 있습니다. CLI의 `preview CASE RECORD_ID FILE`도 같은
-기능입니다. 파서 빌드가 바뀌어 엔진 지문이 다른 체크포인트는 재개하지 않으므로 추출 엔진을
-변경한 경우 새 스캔을 시작하세요.
+JPEG·PNG·BMP·GIF·TIFF·WebP와 지원되는 미디어 코덱은 C++에서 첫 RGB 프레임을
+디코딩합니다(긴 변 최대 256픽셀). 오디오는 첫 프레임 정보를 표시하고 미지원 코덱·
+적용하지 못한 표시 변환을 명시합니다. OOXML·ODF는 제한된 본문 텍스트를 표시합니다.
+
+PDF는 1부터 시작하는 페이지를 선택하고 **페이지 불러오기**를 누르거나
+`preview CASE RECORD_ID FILE --page N`을 사용합니다. 선택한 페이지의 내용·사용 매핑만
+해석하며 전체 페이지 수는 문서의 선언값입니다. 내장 ToUnicode CMap에서 검증한
+1~4바이트 코드·UTF-16BE 목적지·서로게이트·문자열 매핑을 지원하고 수정하지 않은
+Standard-14 ASCII 대체 경로도 유지합니다. 미지원·모호한 매핑은 원본 코드와 이유를
+남기며 글리프 모양으로 문자를 추측하지 않습니다. 내용 순서 텍스트이며 페이지 배치·OCR은
+제공하지 않습니다. **미리보기 취소**는 검증과 파서 작업을 중단합니다. 전체 메타데이터는
+케이스에 남습니다. [PDF 미리보기·내부 개정](pdf-preview-revisions_KR.md)을 참고하세요.
+
+`analyze CASE SCAN --view revisions`와 PDF 개정 화면은 검증된 xref/Prev 상태의 완전한
+Info·XMP·첨부 스냅샷을 비교합니다. 부분·가려진 스냅샷으로 삭제를 확정하지 않으며
+내부 메타데이터 변경을 실제 편집 연대기로 단정하지 않습니다. 엔진 지문이 달라진
+체크포인트는 재개하지 않고 새 스캔을 시작합니다.
 
 스캔 결과의 `result.errors`에는 처음 64개 파일 오류 요약을 넣습니다. 전체 실패 수는
 `summary.failed`에, 파일별 전체 영수증은 케이스에 보존합니다. 진행 이벤트도 `data.error`를
@@ -276,10 +286,17 @@ MIME·상태·정규화 키·태그별 집계는 더 있는 그룹을 명시합�
 ## 내보내기·도구
 
 데스크톱 **내보내기·도구**에서 현재 필터·선택 ID의 CSV·JSONL, 사용자 비식별화 프로필의
-미리보기·저장, 한영 HTML·JSON 보고서와 비교 기준 스캔을 사용할 수 있습니다. 비식별화는
+미리보기·저장, 영어·한국어·병기 HTML·JSON 보고서와 비교 기준 스캔을 사용할 수 있습니다. 비식별화는
 파생본을 만들며 저장된 원본은 보존합니다. 보고서를 서명하려면 별도의 새 영수증 경로가
 필요합니다. **보고서 영수증 검증**은 별도로 신뢰하는 공개 PEM을 사용해 보고서 바이트와
 서명을 확인합니다. CLI 명령은 `verify-report REPORT RECEIPT PUBLIC_PEM`입니다.
+
+보고서의 `advanced_verification`은 GUI·`analyze`와 같은 PDF 서명·C2PA·내부 개정 평가를
+사용합니다. `--language en|ko|bilingual`은 기계 상태 코드를 바꾸지 않고 라벨을 바꿉니다.
+프로필은 요약 계산 전에 적용하므로 숨긴 인증서 신원·지문·과거 Info/XMP·인코딩된 자료가
+검증 절에 다시 나타나지 않습니다. 가려진 부분 이력으로 삭제를 확정하지 않으며 원본이
+없는 보고서 생성에서 암호학적 검증을 다시 실행하지 않습니다.
+[고급 보고서 범위·개인정보 정책](advanced-verification_KR.md)을 참고하세요.
 
 암호화 Ed25519 키, 파일 바이트 서명·검증을 지원하며 암호 입력은 가리고 작업 시작 시 지웁니다.
 암호는 설정에 저장하지 않습니다. 공개 키에 이름을 붙여 쓰기 가능한 케이스에 등록할 수 있습니다.
@@ -310,18 +327,20 @@ Python 케이스·번들을 기존 쓰기 가능한 케이스로 가져올 수 �
    케이스로 다시 열어 검증한 뒤 작업 사본을 정리합니다. 이동식 케이스 스냅샷에는 데이터베이스가
    들어가며 원본 근거는 별도로 관리합니다.
 
-아래 `metaxtract`는 실행 파일의 전체 경로, Unix의 `./metaxtract`, Windows PowerShell의
-`.\metaxtract.exe`로 바꿉니다. 명령이 반환한 ID를 다음 작업에 사용합니다.
+아래 예시는 소스 체크아웃에서 Cargo로 실행합니다. 배포 패키지는 Linux의
+`./MetaXtract --cli` 또는 Windows PowerShell의 `.\MetaXtract.exe --cli` 뒤에 같은 인수를
+사용하며 macOS 경로는 [패키지 안내](packaging_KR.md)에 있습니다. 반환한 ID를 다음 작업에
+사용합니다.
 
 ```text
-metaxtract scan evidence --case investigation.mxcase --progress
-metaxtract case history investigation.mxcase
-metaxtract search investigation.mxcase SCAN_ID --limit 64
-metaxtract verify investigation.mxcase
-metaxtract report investigation.mxcase SCAN_ID report.html --analyst Analyst
-metaxtract bundle export investigation.mxcase snapshot.zip
-metaxtract bundle verify snapshot.zip
-metaxtract bundle open snapshot.zip reopened.mxcase
+cargo run -p metaxtract-cli --locked -- scan evidence --case investigation.mxcase --progress
+cargo run -p metaxtract-cli --locked -- case history investigation.mxcase
+cargo run -p metaxtract-cli --locked -- search investigation.mxcase SCAN_ID --limit 64
+cargo run -p metaxtract-cli --locked -- verify investigation.mxcase
+cargo run -p metaxtract-cli --locked -- report investigation.mxcase SCAN_ID report.html --analyst Analyst
+cargo run -p metaxtract-cli --locked -- bundle export investigation.mxcase snapshot.zip
+cargo run -p metaxtract-cli --locked -- bundle verify snapshot.zip
+cargo run -p metaxtract-cli --locked -- bundle open snapshot.zip reopened.mxcase
 ```
 
 **이전 케이스 가져오기:** 쓰기 가능한 Rust 케이스를 만들고 **케이스로 가져오기**에서
@@ -339,14 +358,14 @@ Python 케이스·JSONL·Python 번들 중 입력에 맞는 종류를 선택합�
 ## 원본 검증, 증거 전달과 캐시
 
 ```bash
-metaxtract scan evidence --case investigation.mxcase --include-hidden --decode-previews --cache on
-metaxtract verify-originals investigation.mxcase SCAN_ID evidence
-metaxtract export-evidence investigation.mxcase SCAN_ID evidence selected.zip --query 'path=evidence.txt'
-metaxtract verify-evidence selected.zip
-metaxtract analyze investigation.mxcase SCAN_ID --view locations --format geojson --output locations.geojson
-metaxtract analyze investigation.mxcase SCAN_ID --view similar --threshold 8
-metaxtract doctor --case investigation.mxcase
-metaxtract cache purge investigation.mxcase.cache.sqlite
+cargo run -p metaxtract-cli --locked -- scan evidence --case investigation.mxcase --include-hidden --decode-previews --cache on
+cargo run -p metaxtract-cli --locked -- verify-originals investigation.mxcase SCAN_ID evidence
+cargo run -p metaxtract-cli --locked -- export-evidence investigation.mxcase SCAN_ID evidence selected.zip --query 'path=evidence.txt'
+cargo run -p metaxtract-cli --locked -- verify-evidence selected.zip
+cargo run -p metaxtract-cli --locked -- analyze investigation.mxcase SCAN_ID --view locations --format geojson --output locations.geojson
+cargo run -p metaxtract-cli --locked -- analyze investigation.mxcase SCAN_ID --view similar --threshold 8
+cargo run -p metaxtract-cli --locked -- doctor --case investigation.mxcase
+cargo run -p metaxtract-cli --locked -- cache purge investigation.mxcase.cache.sqlite
 ```
 
 데스크톱 Workflows 메뉴에서도 원본 검증, 선택 증거 내보내기, 증거 ZIP 무결성 검증과 캐시
@@ -395,8 +414,11 @@ SHA-256을 비교합니다. 중첩된 가상 레코드는 별도로 집계하고
 그룹의 경로를 표시합니다. 중복 검토는 로컬에서 승인된 원본의 크기·SHA-256을 확인한 뒤 미리보기를 나란히
 표시합니다. 발견 사항은 추출 상태·이상 징후 심각도·충돌·파서 진단을 구분합니다.
 
-**파일 관계**는 첫 200개 일치 파일과 최대 4,000개 연결로 관계도를 만듭니다. 해시·크기 일치와 공통 메타데이터
-값을 구분하며, 공통 값만으로 관계나 저작자를 확정하지 않습니다. 같은 그룹은 결정적인 별 모양 연결로 표시합니다.
+**파일 관계**는 현재 검색·선택 범위 전체를 임시 디스크 인덱스에 넣습니다. 200개 노드·
+4,000개 연결은 분석 입력이 아닌 표시 주변 범위의 한도입니다. 전체 인덱스에서 검색하고
+그룹을 펼치거나 중심 파일을 바꾸어 다른 구성원을 페이지로 탐색합니다. 해시·크기 일치와
+공통 메타데이터를 구분하며 작성자를 확정하지 않습니다. 역할별 기준점·별 모양 연결로
+모든 쌍을 만들지 않습니다. [관계 분석 범위](relationships_KR.md)를 참고하세요.
 **스캔 간 변경**은 2~16개 스캔에서 하나의 증거 경로를 추적하고 시작 시각순으로 필드·해석 변경을 표시합니다.
 레코드 누락은 삭제 증거가 아니며 같은 경로가 동일 파일을 보증하지도 않습니다. 관계도와 변경 이력은 스캔 ID와
 케이스 수정 번호를 보존하므로 범위나 증거가 바뀌면 다시 생성하세요. 이 화면은 원본 레코드를 변경하지 않습니다.
@@ -421,7 +443,7 @@ SHA-256을 비교합니다. 중첩된 가상 레코드는 별도로 집계하고
 
 메타데이터 제거 사본
 --------------------
-`metaxtract sanitize 원본 새파일` 또는 GUI의 Export and tools → Create sanitized copy에서
+`cargo run -p metaxtract-cli --locked -- sanitize 원본 새파일` 또는 GUI의 Export and tools → Create sanitized copy에서
 JPEG·PNG·WebP 사본을 만듭니다. 이미지 재인코딩 없이 비표시 메타데이터·댓글·미리보기·
 후행 데이터를 제거하고 방향·해상도·색상 프로필·애니메이션은 보존합니다.
 렌더링 데이터의 해시 및 원본의 SHA-256을 검증하고 새 경로에 원자적으로 저장합니다.
@@ -451,31 +473,51 @@ PDF의 보호 대상 객체 그래프·인코딩된 스트림과 문서 패키�
 게시합니다. 실패·취소 시 임시 파일을 정리합니다. 이 결과는 수행한 검사에 대한 근거이며,
 모든 종류의 식별 정보를 찾아 제거했다는 보장은 아닙니다.
 
+일괄 메타데이터 정제 사본
+-------------------------
+`sanitize-batch create JOB OUTPUT [INPUT...]`에 `--folder ROOT` 또는
+`--case CASE --scan SCAN --source-root ROOT --query TEXT`를 더해 작업을 만들고
+`sanitize-batch run JOB`으로 실행합니다. GUI도 파일·폴더·검색 선택, 출력 폴더, 접미사,
+충돌 정책과 명시적 서명 동의를 제공합니다. `status`·`resume`·`--retry-failed`·
+`--stop-after-files N`은 고정된 검토 가능 선택을 유지합니다.
+
+파일별 상태와 불변 영수증을 보존합니다. 취소하면 미시도 파일은 대기로 남고 미지원·손상
+파일이 다른 성공을 숨기지 않습니다. 재개 시 원본·사본 해시와 영수증을 다시 확인하고 기존
+파일을 덮어쓰지 않습니다. 영수증 완료 기록 없는 사본은 검토용으로 보존합니다. 작업 파일에는
+경로·해시가 포함됩니다. [일괄 작업의 한도·복구](batch_sanitize_KR.md)를 참고하세요.
+
 증분 재스캔
 ------------
-`metaxtract rescan ROOT --case CASE --baseline SCAN_ID` 또는 스캔 대기열의
-**Rescan selected scan**을 사용하면 기준 스캔을 보존하면서 새 스캔을 만듭니다.
-선택한 파일을 다시 열어 전체 해시를 계산하고, 엔진·옵션·파일명·내용을 검증한 캐시만
-재사용합니다. 파일 크기와 수정 시각이 같아도 내용이 달라지면 이전 결과를 사용하지 않습니다.
-최대 10,000개 파일·4 MiB의 목록에서 추가·변경·교체·동일·삭제와 실제 캐시 사용 수를
-비교합니다. 루트 식별자가 일치해야 합니다. 완전하고 호환되는 목록에서만 추가·삭제를
-확정하며, 중단·한도 초과·정책 차이로 불확실한 항목은 미검증으로 표시합니다.
-암호를 입력한 PDF 스캔과 체크포인트 재개는 증분 재스캔과 구분합니다. 목록이 없는 이전
-스캔은 새 기준 스캔을 먼저 만들어야 합니다.
+`cargo run -p metaxtract-cli --locked -- rescan ROOT --case CASE --baseline SCAN_ID` 또는 **선택 스캔 재스캔**은
+기준 스캔을 보존하고 새 스캔을 만듭니다. 원본을 다시 열어 전체 해시를 계산하고 캐시는
+엔진·옵션·OS 원본 이름·내용을 독립 검사합니다. 수정 시각을 복원해도 오래된 결과를
+재사용하지 않습니다.
+
+목록은 `<case>.inventory.sqlite`에 보관하고 128개 행·보관 데이터 4 MiB 이내의 페이지로
+비교합니다. 버전 2 영수증은 임의 nonce·루트·엔진·옵션·개수와 전체 SHA-256 봉인 해시를
+케이스에 연결하며 이전의 10,000파일·4 MiB 인라인 목록을 채우지 않습니다. 버전 1 영수증은
+계속 읽을 수 있습니다. 사라지거나 손상·미봉인·정책 불일치인 기준은 미검증으로 남깁니다.
+완전하고 호환되는 범위에서만 추가·삭제를 확정합니다. 이후 재스캔에 기준을 사용하려면
+sidecar를 보존하세요. 없어져도 케이스의 저장된 메타데이터는 읽을 수 있습니다.
+[목록 무결성과 대규모 스캔 한도](large_scans_KR.md)를 참고하세요.
 
 선택형 폴더 감시
 -----------------
-기본값은 꺼짐입니다. 스캔 대기열의 **Monitor selected directory** 또는
-`metaxtract watch ROOT --case CASE [--interval-ms 5000 --polls N]`을 사용합니다.
-CLI는 양의 반복 횟수를 지정하지 않으면 중단할 때까지 실행합니다. GUI의 배경 스레드에서
-일시정지·재개·종료를 제어하며, 케이스를 바꾸거나 창을 닫으면 감시를 해제합니다.
-재개 시에는 정지 중 변경을 포함해 전체 재스캔을 요청합니다. 중복 통지를 합쳐 하나의
-재스캔으로 처리하며, 대기열 한도를 넘으면 통지를 버리는 대신 전체 재확인을 요청합니다.
-분석 시에는 일반 스캐너에서 파일을 다시 열고 식별자·전체 해시를 검증합니다.
+기본값은 꺼짐입니다. **선택 디렉터리 감시** 또는
+`cargo run -p metaxtract-cli --locked -- watch ROOT --case CASE [--interval-ms 5000 --polls N --progress]`를 사용합니다.
+CLI는 양의 반복 횟수가 없으면 중단할 때까지 실행하며 GUI는 일시정지·재개·종료를
+제공합니다. 케이스·창을 닫으면 감시를 종료합니다. 통지는 권한이 확인된 재스캔을 요청하며
+실제 분석은 일반 스캐너에서 원본을 다시 열고 전체 해시를 확인합니다.
 
-시각만 대조하지 않고 선택한 파일의 전체 SHA-256을 계산하는 주기적 감시입니다.
-기본 한도는 파일 10,000개, 디렉터리 항목 20,000개, 파일당 해시 32 MiB, 회차당 해시
-64 MiB·10초입니다. 권한·미지원 항목·크기·시간 한도로 전체를 확인하지 못하면 범위가
-불완전하다고 표시하며, 보이지 않는 항목을 삭제로 확정하지 않습니다. 케이스·체크포인트·
-캐시 파일은 감시 대상에서 제외합니다. 별도 실행 서비스나 운영체제별 이벤트 경로에
-의존하지 않습니다.
+`<case>.monitor.sqlite`에 탐색·비교 커서, 현재 파일 위치와 고정 크기의 내용 체크포인트를
+보관합니다. 기본 회차당 원본 64 MiB·512단계·10초 안에서 최대 1 MiB 청크로 진행합니다.
+이전의 파일당 32 MiB 감시 상한은 적용하지 않습니다. 순서·위치·길이를 포함한 청크 체인은
+감시용 식별자이며 표준 파일 전체 SHA-256이나 추출 캐시 키가 아닙니다. Unix ctime과
+사용 가능한 Windows ChangeTime을 검사하고 변경 토큰이 없으면 여러 회차에 걸친
+파일 안정성을 확정하지 않습니다.
+
+재시작·정지 공백, 권한·내용 변경·자원 한도·대기열 초과를 진행·범위 사유와 재스캔 요청으로
+명시합니다. 불완전한 회차는 삭제를 증명하지 않습니다. 재시작으로 디렉터리 핸들을 유지할
+수 없으면 탐색을 다시 시작하고 중단한 파일의 앞부분도 재검증합니다. 케이스·저널·목록·
+감시·캐시와 SQLite 보조 파일은 탐색에서 제외합니다.
+[영속 감시와 확인 공백](large_scans_KR.md)을 참고하세요.
