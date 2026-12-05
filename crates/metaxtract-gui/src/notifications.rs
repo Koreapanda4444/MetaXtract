@@ -138,8 +138,15 @@ impl Notifications {
                             } else {
                                 ui.visuals().text_color()
                             },
-                            &notice.title,
+                            match notice.state.as_str() {
+                                "completed" => crate::i18n::tr("Completed"),
+                                "failed" => crate::i18n::tr("Operation failed"),
+                                _ => &notice.title,
+                            },
                         );
+                        if matches!(notice.state.as_str(), "completed" | "failed") {
+                            ui.weak(&notice.title);
+                        }
                         if ui.small_button(crate::i18n::tr("Details")).clicked() {
                             self.open = true;
                         }

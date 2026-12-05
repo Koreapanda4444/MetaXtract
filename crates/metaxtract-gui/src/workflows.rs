@@ -149,27 +149,7 @@ impl Desktop {
     pub fn workflows_view(&mut self, ui: &mut egui::Ui) {
         crate::components::heading(ui, crate::i18n::tr("Export and tools"));
         self.preset_controls(ui);
-        let actions: [&str; 19] = [
-            crate::i18n::tr("Export records"),
-            crate::i18n::tr("Redaction profile"),
-            crate::i18n::tr("Report"),
-            crate::i18n::tr("Generate encrypted keys"),
-            crate::i18n::tr("Sign file"),
-            crate::i18n::tr("Verify file signature"),
-            crate::i18n::tr("Export complete case bundle"),
-            crate::i18n::tr("Verify bundle"),
-            crate::i18n::tr("Open bundle as new case"),
-            crate::i18n::tr("Import into case"),
-            crate::i18n::tr("Verify audit"),
-            crate::i18n::tr("Parser diagnostics"),
-            crate::i18n::tr("Register public identity"),
-            crate::i18n::tr("Verify report receipt"),
-            crate::i18n::tr("Verify original files"),
-            crate::i18n::tr("Export original evidence ZIP"),
-            crate::i18n::tr("Verify evidence ZIP"),
-            crate::i18n::tr("Purge metadata cache"),
-            crate::i18n::tr("Create sanitized copy"),
-        ];
+        let actions = WORKFLOW_LABELS.map(crate::i18n::tr);
         let previous = self.workflows.action;
         ui.horizontal_wrapped(|ui| {
             for (i, label) in [
@@ -540,10 +520,9 @@ impl Desktop {
         let destination_valid = if matches!(action, 0 | 2 | 18) {
             match self.workflows.paths[Field::Output.index()].path() {
                 Ok(p) if p.exists() => {
-                    ui.colored_label(
-                        egui::Color32::LIGHT_RED,
-                        crate::i18n::tr("Choose a new output path; this file already exists."),
-                    );
+                    ui.weak(crate::i18n::tr(
+                        "Choose a new output path; this file already exists.",
+                    ));
                     false
                 }
                 Ok(_) => true,
@@ -739,7 +718,7 @@ impl Desktop {
         let after = self.workflows.after;
         let password = std::mem::take(&mut self.workflows.password);
         self.workflows.result = None;
-        self.task(ctx,crate::i18n::tr("Running workflow"),move || {
+        self.task(ctx,crate::i18n::tr(WORKFLOW_LABELS[action]),move || {
             let path=|f:Field|paths.get(&f.index()).ok_or_else(||io::Error::other(crate::i18n::tr("Required path is missing")));
             let case=||workspace.as_ref().ok_or_else(||io::Error::other(crate::i18n::tr("Open a case")));
             let identity=||w::identity(path(Field::Key)?,&name,&password);
@@ -798,3 +777,25 @@ fn workflow_category(action: usize) -> usize {
         .position(|group| group.contains(&action))
         .unwrap_or(0)
 }
+
+const WORKFLOW_LABELS: [&str; 19] = [
+    "Export records",
+    "Redaction profile",
+    "Report",
+    "Generate encrypted keys",
+    "Sign file",
+    "Verify file signature",
+    "Export complete case bundle",
+    "Verify bundle",
+    "Open bundle as new case",
+    "Import into case",
+    "Verify audit",
+    "Parser diagnostics",
+    "Register public identity",
+    "Verify report receipt",
+    "Verify original files",
+    "Export original evidence ZIP",
+    "Verify evidence ZIP",
+    "Purge metadata cache",
+    "Create sanitized copy",
+];
