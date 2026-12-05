@@ -171,6 +171,7 @@ impl ExtractionBackend for CachedExtractor {
                 self.inner.fingerprint(),
                 &hashes.digests,
                 evidence.relative.name_bytes()?,
+                &evidence.relative,
                 options,
             ),
             16 * 1024 * 1024,

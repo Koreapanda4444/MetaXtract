@@ -115,7 +115,7 @@ pub fn takeout_metadata(record: &ExtractionRecord) -> io::Result<Option<TakeoutM
         packet_observation: packet.id,
     }))
 }
-fn content_ids(record: &ExtractionRecord) -> BTreeMap<String, ObservationId> {
+pub(crate) fn content_ids(record: &ExtractionRecord) -> BTreeMap<String, ObservationId> {
     record
         .observations
         .iter()
@@ -156,7 +156,7 @@ fn content_ids(record: &ExtractionRecord) -> BTreeMap<String, ObservationId> {
         })
         .collect()
 }
-fn media_kind(record: &ExtractionRecord) -> Option<bool> {
+pub(crate) fn media_kind(record: &ExtractionRecord) -> Option<bool> {
     let path = record.source.path.root_path().as_str().to_ascii_lowercase();
     if [".jpg", ".jpeg", ".heic", ".heif"]
         .iter()

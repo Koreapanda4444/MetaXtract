@@ -16,13 +16,13 @@ pub enum AssociationBasis {
     },
 }
 
-fn sidecar(record: &ExtractionRecord) -> bool {
+pub(crate) fn sidecar(record: &ExtractionRecord) -> bool {
     record
         .observations
         .iter()
         .any(|o| o.provenance.parser.id == "xmp.sidecar" && o.tag.name.as_deref() == Some("packet"))
 }
-fn identifiers(record: &ExtractionRecord) -> BTreeMap<String, ObservationId> {
+pub(crate) fn identifiers(record: &ExtractionRecord) -> BTreeMap<String, ObservationId> {
     record
         .observations
         .iter()

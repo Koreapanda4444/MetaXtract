@@ -77,6 +77,22 @@ std::uint64_t ffi_worker_memory_usage(const std::uint32_t pid) noexcept {
 #endif
 }
 
+std::int64_t ffi_file_change_time(const std::uint64_t handle) noexcept {
+#ifdef _WIN32
+    // https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_basic_info
+    FILE_BASIC_INFO info{};
+    const auto file = reinterpret_cast<HANDLE>(static_cast<std::uintptr_t>(handle));
+    if (file == nullptr || file == INVALID_HANDLE_VALUE ||
+        !GetFileInformationByHandleEx(file, FileBasicInfo, &info, static_cast<DWORD>(sizeof(info)))) {
+        return std::numeric_limits<std::int64_t>::min();
+    }
+    return info.ChangeTime.QuadPart;
+#else
+    static_cast<void>(handle);
+    return std::numeric_limits<std::int64_t>::min();
+#endif
+}
+
 namespace {
 
 rust::String observation_identity(const std::string& value) {

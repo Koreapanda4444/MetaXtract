@@ -16,9 +16,20 @@ pub fn start(
     let mut journal = case.as_os_str().to_owned();
     journal.push(".scan.sqlite");
     let cache = crate::workflows::cache_path(&case);
+    let mut monitor_journal = case.as_os_str().to_owned();
+    monitor_journal.push(".monitor.sqlite");
+    let monitor_journal = PathBuf::from(monitor_journal);
+    let mut inventory = case.as_os_str().to_owned();
+    inventory.push(".inventory.sqlite");
     let mut options = MonitorOptions::default();
     options.walk.include_hidden = include_hidden;
-    for path in [case, PathBuf::from(journal), cache] {
+    for path in [
+        case,
+        PathBuf::from(journal),
+        cache,
+        monitor_journal.clone(),
+        PathBuf::from(inventory),
+    ] {
         for suffix in ["", "-journal", "-wal", "-shm"] {
             let mut name = path.as_os_str().to_owned();
             name.push(suffix);
@@ -27,5 +38,11 @@ pub fn start(
             }
         }
     }
-    DirectoryMonitor::new(source, options, control)
+    let mut monitor = DirectoryMonitor::new_persistent(source, options, monitor_journal, control)?;
+    // A new app watch is an explicit request to run, even if the previous app
+    // session closed while paused. Core callers can still retain paused state.
+    if monitor.progress().phase == "paused" {
+        monitor.resume();
+    }
+    Ok(monitor)
 }

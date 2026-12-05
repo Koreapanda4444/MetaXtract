@@ -402,7 +402,19 @@ pub fn run(
     let mut progress = ScanSummary::default();
     let mut options = request.options.clone();
     options.workers = request.workers;
-    for path in [case.path(), request.journal_path.as_path()] {
+    let sidecar = |suffix: &str| {
+        let mut name = case.path().as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    let inventory_path = sidecar(".inventory.sqlite");
+    let monitor_path = sidecar(".monitor.sqlite");
+    for path in [
+        case.path(),
+        request.journal_path.as_path(),
+        inventory_path.as_path(),
+        monitor_path.as_path(),
+    ] {
         for suffix in ["", "-journal", "-wal", "-shm"] {
             let mut p = path.as_os_str().to_owned();
             p.push(suffix);
@@ -412,7 +424,8 @@ pub fn run(
         }
     }
     options.hash.sha256 = true;
-    let mut inventory = ScanInventory::new(&root, &options, engine_fingerprint())?;
+    let mut inventory =
+        ScanInventory::new_disk(&root, &options, engine_fingerprint(), &inventory_path)?;
     let baseline: Option<ScanInventory> = request
         .baseline
         .as_ref()
@@ -426,7 +439,10 @@ pub fn run(
             let receipt = case
                 .scan_receipt(id, "application.inventory")?
                 .ok_or_else(|| invalid("baseline has no inventory; create a new scan first"))?;
-            serde_json::from_value(receipt).map_err(io::Error::other)
+            let mut inventory: ScanInventory =
+                serde_json::from_value(receipt).map_err(io::Error::other)?;
+            inventory.attach_disk(&inventory_path)?;
+            Ok::<_, io::Error>(inventory)
         })
         .transpose()?;
     if baseline
@@ -583,6 +599,7 @@ pub fn run(
                 .map(|old| old.compare(&inventory, request.baseline.as_deref().unwrap_or("")))
                 .transpose()?;
             if summary.stopped.is_none() && !resuming {
+                inventory.seal()?;
                 case.append_records_with_receipt(&scan, &[], "application.inventory", &inventory)?;
             }
             let status = match summary.stopped {

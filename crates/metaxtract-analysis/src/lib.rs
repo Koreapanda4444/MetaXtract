@@ -4,6 +4,7 @@ pub mod advanced_verification;
 pub mod associations;
 pub mod c2pa;
 pub mod diff;
+pub mod disk_relationships;
 pub mod duplicates;
 pub mod evolution;
 pub mod export;

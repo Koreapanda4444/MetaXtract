@@ -192,6 +192,15 @@ jobs:
         run: cargo test --workspace --all-features --locked
       - name: Check debug extraction contracts
         run: python conformance/run.py
+      - name: Check paged scans and durable monitoring with 10022 files
+        if: runner.os == 'Linux'
+        run: python conformance/scale_ci.py --report "${{ runner.temp }}/large-scale-acceptance.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: large-scale-acceptance
+          path: ${{ runner.temp }}/large-scale-acceptance.json
+          if-no-files-found: error
       - name: Save reviewed native source cache
         if: success() && steps.native-source-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

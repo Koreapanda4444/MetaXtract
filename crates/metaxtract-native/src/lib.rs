@@ -35,6 +35,22 @@ pub fn worker_memory_usage(pid: u32) -> u64 {
     ffi::bridge::ffi_worker_memory_usage(pid)
 }
 
+/// Read a Windows ChangeTime token from an already open, borrowed file handle.
+/// This observes metadata change detection; it does not prove a filesystem snapshot.
+pub fn file_change_time_ns(file: &File) -> Option<i128> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        let ticks = ffi::bridge::ffi_file_change_time(file.as_raw_handle() as usize as u64);
+        (ticks > 0).then(|| (i128::from(ticks) - 116_444_736_000_000_000) * 100)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = file;
+        None
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NativeBuildInfo {
     pub api_revision: u32,

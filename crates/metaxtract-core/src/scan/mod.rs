@@ -3,7 +3,9 @@ mod cache;
 mod incremental;
 mod monitor;
 pub use incremental::{IncrementalSummary, InventoryEntry, ScanInventory};
-pub use monitor::{ChangeBatch, DirectoryChange, DirectoryMonitor, MonitorOptions};
+pub use monitor::{
+    ChangeBatch, DirectoryChange, DirectoryMonitor, MonitorOptions, MonitorProgress,
+};
 mod checkpoint;
 mod credentials;
 mod worker;

@@ -277,6 +277,8 @@ pub(crate) mod bridge {
         fn ffi_capabilities() -> FfiCapabilities;
         fn ffi_worker_memory_limit(bytes: u64) -> bool;
         fn ffi_worker_memory_usage(pid: u32) -> u64;
+        #[cfg(windows)]
+        fn ffi_file_change_time(handle: u64) -> i64;
         fn ffi_detect(source: &ReadSource, limits: FfiResourceLimits) -> FfiDetection;
         fn ffi_extract_transform(
             source: &ReadSource,

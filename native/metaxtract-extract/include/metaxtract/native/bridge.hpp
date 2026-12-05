@@ -33,6 +33,7 @@ struct ReadSource;
 [[nodiscard]] FfiCapabilities ffi_capabilities() noexcept;
 [[nodiscard]] bool ffi_worker_memory_limit(std::uint64_t bytes) noexcept;
 [[nodiscard]] std::uint64_t ffi_worker_memory_usage(std::uint32_t pid) noexcept;
+[[nodiscard]] std::int64_t ffi_file_change_time(std::uint64_t handle) noexcept;
 [[nodiscard]] FfiDetection ffi_detect(const ReadSource& source, FfiResourceLimits limits) noexcept;
 [[nodiscard]] FfiExtraction ffi_extract_transform(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, std::uint32_t mask) noexcept;
 [[nodiscard]] FfiExtraction ffi_extract_authenticated(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, rust::Slice<const std::uint8_t> password) noexcept;
