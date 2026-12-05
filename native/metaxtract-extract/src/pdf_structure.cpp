@@ -3,6 +3,7 @@
 #include <qpdf/QPDFExc.hh>
 #include <cctype>
 #include <stdexcept>
+#include <optional>
 
 namespace metaxtract::native::formats::pdf {
 namespace {
@@ -135,14 +136,20 @@ std::vector<std::uint8_t> stream_bytes(Reader& r, QPDFObjectHandle stream, bool 
 namespace {
 void remember(History& h, std::uint64_t object, XrefSlot slot, bool hybrid) {
     const auto old = h.slots.find(object);
-    if (old == h.slots.end() || (hybrid && old->second.type == 0 && slot.type == 2)) { h.slots[object] = slot; }
+    if(hybrid && old!=h.slots.end()){
+        const auto& prior=old->second;
+        if(!(prior.type==0&&slot.type==0)&&(prior.type!=slot.type || prior.offset!=slot.offset || prior.generation!=slot.generation || prior.object_stream!=slot.object_stream || prior.object_index!=slot.object_index)){h.hybrid_conflict=true;}
+    }
+    // Current table entries, including explicit deletions, precede its hybrid supplement.
+    // Only absent entries are supplied by XRefStm before consulting the previous section.
+    if (old == h.slots.end()) { h.slots[object] = slot; }
 }
-void stream_slots(Reader& r, QPDF& raw, History& h, Revision& revision, Cursor& cursor, bool hybrid) {
+bool stream_slots(Reader& r, QPDF& raw, History& h, Revision& revision, Cursor& cursor, bool hybrid) {
     auto dictionary = revision.trailer;
     const auto length_object = dictionary.getKey("/Length");
     if (length_object.isIndirect() || !length_object.isInteger() || length_object.getIntValue() < 0) {
-        r.diagnostic("xref_stream_length_unavailable", "Cross-reference stream requires library resolution of its length; raw slot decoding is unavailable", revision.dictionary_offset);
-        return;
+        r.diagnostic("xref_stream_length_unavailable","Cross-reference stream has indirect length; historical snapshot boundary is unavailable",revision.dictionary_offset);
+        return false;
     }
     if (cursor.word() != "stream") { bad(r, "Cross-reference stream keyword missing", cursor.position); }
     if (cursor.peek() == '\r') { cursor.next(); if (cursor.peek() == '\n') { cursor.next(); } }
@@ -195,6 +202,9 @@ void stream_slots(Reader& r, QPDF& raw, History& h, Revision& revision, Cursor& 
         }
     }
     if (at != decoded.size()) { bad(r, "Cross-reference stream contains trailing row bytes", revision.offset); }
+    cursor.position += length;
+    if(cursor.word()!="endstream" || cursor.word()!="endobj"){bad(r,"Cross-reference stream ending is invalid",cursor.position);}
+    return true;
 }
 Revision parse_revision(Reader& r, QPDF& raw, History& h, std::uint64_t offset, bool hybrid) {
     Cursor cursor(r, offset); Revision result; result.offset = offset;
@@ -224,16 +234,45 @@ Revision parse_revision(Reader& r, QPDF& raw, History& h, std::uint64_t offset, 
     if (!r.context.budget().reserve_allocation(data.size() * 4ULL)) { throw Failure{ParseStatus::Internal, "Trailer parse allowance exceeded", result.dictionary_offset}; }
     result.trailer = QPDFObjectHandle::parse(&raw, text(data), "PDF cross-reference trailer");
     if (!result.trailer.isDictionary()) { bad(r, "Cross-reference trailer is not a dictionary", offset); }
+    bool boundary_available=true;
     if (result.stream) {
         auto type = result.trailer.getKey("/Type");
         if (type.isIndirect() || !type.isName() || type.getName() != "/XRef") { bad(r, "Cross-reference stream has no XRef type", offset); }
-        stream_slots(r, raw, h, result, cursor, hybrid);
+        boundary_available=stream_slots(r, raw, h, result, cursor, hybrid);
     }
+    if(!hybrid && boundary_available){
+        // A linearized file's first xref is followed by first-page objects, not an EOF.
+        // Its companion main xref footer points back to that first xref.
+        Cursor footer=cursor;
+        if(footer.word()=="startxref"){
+            result.footer_xref=footer.decimal();footer.space(false);const auto marker=footer.position;
+            if(text(r.read(marker,std::min<std::uint64_t>(5,r.size-marker)))!="%%EOF"){bad(r,"Revision EOF marker missing",marker);}
+            result.eof_end=marker+5;footer.position=result.eof_end;
+            if(footer.peek()=='\r'){footer.next();if(footer.peek()=='\n'){footer.next();}}
+            else if(footer.peek()=='\n'){footer.next();}
+            result.eof_line_end=footer.position;
+        }
+    }
+    result.slots=h.slots;
     return result;
 }
 }
 History history(Reader& r, QPDF& raw) {
     History result;
+    std::uint64_t linearized_first_xref=UINT64_MAX;
+    try {
+        Cursor first(r,0);first.space();static_cast<void>(first.decimal());static_cast<void>(first.decimal());
+        if(first.word()=="obj"){
+            const auto data=first.dictionary();if(!r.context.budget().reserve_allocation(data.size()*4ULL)){throw Failure{ParseStatus::Internal,"PDF linearization parse allowance exceeded",0};}auto dict=QPDFObjectHandle::parse(&raw,text(data),"possible linearization dictionary");
+            auto linearized=dict.getKey("/Linearized"),length=dict.getKey("/L"),main=dict.getKey("/T");
+            if(linearized.isNumber()&&linearized.getNumericValue()==1&&length.isInteger()&&length.getIntValue()>0&&static_cast<std::uint64_t>(length.getIntValue())<=r.size&&main.isInteger()&&main.getIntValue()>0&&main.getIntValue()<length.getIntValue()&&first.word()=="endobj"){
+                first.space();linearized_first_xref=first.position;
+            }
+        }
+    }catch(const Failure& error){if(error.status!=ParseStatus::Malformed){throw;}}
+    catch(const QPDFExc&){ /* A non-linearized first object is not a history error. */ }
+    std::optional<std::size_t> linearized_primary;
+
     const auto tail_at = r.size > 4096 ? r.size - 4096 : 0; const auto tail = text(r.read(tail_at, r.size - tail_at));
     const auto marker = tail.rfind("startxref");
     if (marker == std::string::npos) { bad(r, "Final PDF startxref marker missing", tail_at); }
@@ -248,7 +287,15 @@ History history(Reader& r, QPDF& raw) {
         r.entry(); depth(r, 1);
         if (offset >= r.size || !visited.insert(offset).second) { bad(r, "PDF revision chain is cyclic or out of range", std::min(offset, r.size)); }
         Reader revision(r.context, 0, r.size, "pdf.revision" + std::to_string(result.revisions.size()));
-        auto current = parse_revision(revision, raw, result, offset, false);
+        History section;
+        Revision current;
+        try { current = parse_revision(revision, raw, section, offset, false); }
+        catch(const Failure& error){
+            if(result.revisions.empty()){throw;}
+            result.complete=false;result.incomplete_reason=error.message;
+            value(r,"history_chain_status",ValueKind::Text,"partial_broken_previous_section","pdf.container");
+            r.diagnostic("history_chain_incomplete",error.message,std::min(error.offset,r.size));break;
+        }
         const auto id = "pdf.revision" + std::to_string(result.revisions.size());
         number(revision, "xref_offset", static_cast<std::int64_t>(offset), id);
         value(revision, "xref_kind", ValueKind::Text, current.stream ? "stream" : "table", id);
@@ -257,18 +304,36 @@ History history(Reader& r, QPDF& raw) {
             if (hybrid.isIndirect() || !hybrid.isInteger() || hybrid.getIntValue() < 0) { bad(r, "Hybrid cross-reference offset is invalid", offset); }
             const auto location = static_cast<std::uint64_t>(hybrid.getIntValue());
             if (!visited.insert(location).second) { bad(r, "Hybrid cross-reference offset is cyclic", location); }
-            auto supplemental = parse_revision(revision, raw, result, location, true);
+            auto supplemental = parse_revision(revision, raw, section, location, true);
             if (!supplemental.stream) { bad(r, "Hybrid cross-reference supplement is not a stream", location); }
             number(revision, "hybrid_xref_offset", static_cast<std::int64_t>(location), id);
+            if(section.hybrid_conflict){revision.diagnostic("hybrid_xref_conflict","Current table and hybrid supplement disagree; bundled QPDF table precedence retained and historical metadata comparison is partial",location);}
+
         }
+        current.slots=section.slots;current.hybrid_conflict=section.hybrid_conflict;
+        if(linearized_primary){
+            auto& primary=result.revisions[*linearized_primary];
+            if(current.eof_end && current.footer_xref==primary.offset){
+                current.linearized_supplement=true;primary.eof_end=current.eof_end;primary.eof_line_end=current.eof_line_end;
+                for(const auto& [object,slot]:current.slots){if(!primary.slots.contains(object)){primary.slots[object]=slot;}}
+            }else{result.complete=false;result.incomplete_reason="Linearized companion xref boundary is unavailable";}
+            linearized_primary.reset();
+        }else if(current.offset==linearized_first_xref){current.eof_end=0;current.eof_line_end=0;}else if(current.eof_end && current.footer_xref!=current.offset){result.complete=false;result.incomplete_reason="Revision EOF startxref does not identify its section";current.eof_end=0;current.eof_line_end=0;}
+        for(const auto& [object,slot]:current.slots){remember(result,object,slot,false);}
         auto previous = current.trailer.getKey("/Prev");
         result.revisions.push_back(std::move(current));
         if (previous.isNull()) { break; }
-        if (previous.isIndirect() || !previous.isInteger() || previous.getIntValue() < 0) { bad(r, "PDF previous-revision offset is invalid", offset); }
+        if (previous.isIndirect() || !previous.isInteger() || previous.getIntValue() < 0) { result.complete=false;result.incomplete_reason="PDF previous-revision offset is invalid";r.diagnostic("history_chain_incomplete",result.incomplete_reason,offset);break; }
         const auto next = static_cast<std::uint64_t>(previous.getIntValue());
         number(revision, "previous_xref_offset", static_cast<std::int64_t>(next), id);
+        if(next>=offset){
+            if(next>offset && offset==linearized_first_xref){linearized_primary=result.revisions.size()-1;}
+            else{result.complete=false;result.incomplete_reason="Previous xref offset is not earlier than the current section";r.diagnostic("history_chain_incomplete",result.incomplete_reason,offset);break;}
+        }
         offset = next;
+        if(result.revisions.size()>=32){result.complete=false;result.incomplete_reason="Historical revision limit (32) reached";r.diagnostic("history_chain_incomplete",result.incomplete_reason,offset);break;}
     }
+    value(r,"history_chain_status",ValueKind::Text,result.complete?"complete_validated_prev_chain":"partial_validated_prev_chain","pdf.container");
     number(r, "revision_count", static_cast<std::int64_t>(result.revisions.size()), "pdf.container");
     return result;
 }

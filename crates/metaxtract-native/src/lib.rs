@@ -14,7 +14,7 @@ mod ffi;
 pub use detection::{ContentCandidate, DetectionState, detect_content};
 pub use extraction::{
     ExtractionResult, NativeObservation, extract_parser, extract_parser_authenticated,
-    extract_parser_transform, original_identity_bytes,
+    extract_parser_page, extract_parser_transform, original_identity_bytes,
 };
 
 use std::{error::Error, fmt, fs::File};

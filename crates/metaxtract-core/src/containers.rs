@@ -14,6 +14,11 @@ use metaxtract_schema::{EvidenceKind, RawValue};
 pub struct RecursiveLimits {
     #[serde(default)]
     pub preview: bool,
+    #[serde(default)]
+    pub preview_page: u32,
+    /// Decode a selected preview without running full-document metadata parsers.
+    #[serde(default)]
+    pub preview_only: bool,
     pub parser: ParserLimits,
     pub max_depth: u32,
     pub max_nodes: usize,
@@ -26,6 +31,8 @@ impl Default for RecursiveLimits {
     fn default() -> Self {
         Self {
             preview: false,
+            preview_page: 0,
+            preview_only: false,
             parser: ParserLimits::default(),
             max_depth: 16,
             max_nodes: 4096,
@@ -422,6 +429,11 @@ fn extract_input(
                 parsers.push("media.decode");
             }
             if parsers.contains(&"pdf.metadata") {
+                // Dedicated page requests are lazy. A scan with previews still
+                // extracts the existing document metadata and security evidence.
+                if limits.preview_only {
+                    parsers.clear();
+                }
                 parsers.push("pdf.preview");
             }
             if parsers.contains(&"document.package") {
@@ -499,7 +511,17 @@ fn extract_input(
                     .min(remaining_ms.min(u128::from(u32::MAX)) as u32),
             };
             let mut result = if file_root && id.starts_with("pdf.") {
-                metaxtract_native::extract_parser_authenticated(&input, id, available, password)?
+                metaxtract_native::extract_parser_page(
+                    &input,
+                    id,
+                    available,
+                    password,
+                    if id == "pdf.preview" {
+                        limits.preview_page
+                    } else {
+                        0
+                    },
+                )?
             } else {
                 extract_parser(&input, id, available)?
             };

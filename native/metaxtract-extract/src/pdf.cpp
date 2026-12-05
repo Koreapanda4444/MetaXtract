@@ -158,55 +158,6 @@ struct Inherited {
     QPDFObjectHandle rotate = QPDFObjectHandle::newNull();
     QPDFObjectHandle resources = QPDFObjectHandle::newNull();
 };
-// Text preview deliberately accepts only unmodified Standard-14 Latin font encodings.
-// Custom glyph mappings are reported unavailable rather than guessed as Unicode.
-class PreviewText final : public QPDFObjectHandle::ParserCallbacks {
-    Reader& r_; QPDFObjectHandle fonts_; std::vector<QPDFObjectHandle> operands_;
-    std::vector<bool> saved_; bool known_ = false, inside_ = false, omitted_ = false;
-    std::string text_;
-    bool latin_font(QPDFObjectHandle name) {
-        if (!name.isName() || !fonts_.isDictionary()) { return false; }
-        auto font = fonts_.getKey(name.getName());
-        if (!font.isDictionary()) { return false; }
-        auto type = font.getKey("/Subtype"), base = font.getKey("/BaseFont"), encoding = font.getKey("/Encoding");
-        if (!type.isName() || type.getName() != "/Type1" || !base.isName()) { return false; }
-        static const std::set<std::string> names{"/Helvetica","/Helvetica-Bold","/Helvetica-Oblique","/Helvetica-BoldOblique","/Times-Roman","/Times-Bold","/Times-Italic","/Times-BoldItalic","/Courier","/Courier-Bold","/Courier-Oblique","/Courier-BoldOblique"};
-        if (!names.contains(base.getName()) || (!encoding.isNull() && (!encoding.isName() || (encoding.getName() != "/WinAnsiEncoding" && encoding.getName() != "/MacRomanEncoding" && encoding.getName() != "/StandardEncoding")))) { return false; }
-        auto descriptor=font.getKey("/FontDescriptor");
-        return !descriptor.isDictionary() || (descriptor.getKey("/FontFile").isNull() && descriptor.getKey("/FontFile2").isNull() && descriptor.getKey("/FontFile3").isNull());
-    }
-    void append(QPDFObjectHandle object) {
-        if (!object.isString()) { return; }
-        const auto bytes=object.getStringValue();
-        if (!known_ || std::any_of(bytes.begin(),bytes.end(),[](unsigned char c){return c>=128 || (c<32 && c!='\t' && c!='\n' && c!='\r');})) { omitted_=true; return; }
-        if (text_.size()+bytes.size()>32768) { omitted_=true; return; }
-        if (!r_.context.budget().reserve_allocation(bytes.size()+1)) { throw Failure{ParseStatus::Internal,"PDF preview text allowance exceeded",0}; }
-        text_+=bytes;
-    }
-public:
-    PreviewText(Reader& reader,QPDFObjectHandle resources):r_(reader),fonts_(resources.isDictionary()?resources.getKey("/Font"):QPDFObjectHandle::newNull()){}
-    void handleObject(QPDFObjectHandle object) override {
-        r_.entry();r_.checkpoint();
-        if (!object.isOperator()) { if (operands_.size()>=64) { throw Failure{ParseStatus::Malformed,"PDF preview operand limit exceeded",0}; }operands_.push_back(object);return; }
-        const auto op=object.getOperatorValue();
-        if (op=="BT") { inside_=true; } else if (op=="ET") { inside_=false; }
-        else if (op=="Tf") { known_=operands_.size()==2 && latin_font(operands_[0]); }
-        else if (op=="q") { if (saved_.size()>=64) { throw Failure{ParseStatus::Malformed,"PDF graphics stack limit exceeded",0}; }saved_.push_back(known_); }
-        else if (op=="Q" && !saved_.empty()) {known_=saved_.back();saved_.pop_back();}
-        else if (inside_ && (op=="Tj" || op=="'" || op=="\"" || op=="TJ") && !operands_.empty()) {
-            auto value=operands_.back();
-            if (value.isArray()) {for(int i=0;i<value.getArrayNItems();++i){r_.entry();append(value.getArrayItem(i));}}
-            else { append(value); }
-            if (!text_.empty() && text_.size()<32768) {text_+='\n';}
-        }
-        operands_.clear();
-    }
-    void handleEOF() override {}
-    void finish(const std::string& id) {
-        value(r_,"preview_text",ValueKind::Text,text_,id);
-        value(r_,"preview_note",ValueKind::Text,omitted_?"Custom-font, non-ASCII or over-limit strings omitted; layout is not reconstructed":"Standard-14 ASCII text in content order; layout is not reconstructed",id);
-    }
-};
 class Pages final {
     Reader& r_; Attachments& attachments_;
     std::set<QPDFObjGen> visited_;
@@ -238,13 +189,15 @@ public:
         if (type.isName() && type.getName() == "/Pages") {
             auto kids = node.getKey("/Kids");
             if (!kids.isArray()) { throw Failure{ParseStatus::Malformed, "PDF page-tree Kids is not an array", 0}; }
-            for (int i = 0; i < kids.getArrayNItems(); ++i) { walk(kids.getArrayItem(i), inherited, level + 1); }
+            for (int i = 0; i < kids.getArrayNItems(); ++i) { if (preview_ && count_ > r_.context.preview_page()) { break; } walk(kids.getArrayItem(i), inherited, level + 1); }
             return;
         }
         if (!type.isName() || type.getName() != "/Page") { throw Failure{ParseStatus::Malformed, "PDF page-tree leaf has no Page type", 0}; }
-        Reader r(r_.context, 0, 0, "pdf.page" + std::to_string(count_)); const auto id = object_id(node);
-        number(r, "page_number", ++count_, id); value(r, "page_object", ValueKind::Text, id, id);
-        if (preview_ && count_<=3) {PreviewText text(r,inherited.resources);auto contents=node.getKey("/Contents");if(!contents.isNull()){QPDFObjectHandle::parseContentStream(contents,&text);}text.finish(id);}
+        const auto page_index = count_++;
+        if (preview_ && page_index != r_.context.preview_page()) { return; }
+        Reader r(r_.context, 0, 0, "pdf.page" + std::to_string(page_index)); const auto id = object_id(node);
+        number(r, "page_number", count_, id); value(r, "page_object", ValueKind::Text, id, id);
+        if (preview_) { preview_page(r,node,inherited.resources); number(r,"preview_page_loaded",count_,id); return; }
         box(r, "media_box", inherited.media, id);
         const auto crop = inherited.crop.isNull() ? inherited.media : inherited.crop;
         box(r, "crop_box", crop, id);
@@ -282,7 +235,7 @@ ParseStatus inspect(ParserContext& context, SecurityInspector security, bool pre
         if (!context.budget().reserve_allocation(32U * 1024U * 1024U)) { throw Failure{ParseStatus::Internal, "PDF library working allowance exceeded", 0}; }
         BufferBudgetScope buffers(context.budget());
         QPDF raw; raw.setSuppressWarnings(true); raw.emptyPDF();
-        const auto revisions = history(r, raw);
+        const auto revisions = preview ? History{} : history(r, raw);
         QPDF document; document.setSuppressWarnings(true); document.setAttemptRecovery(false);
         try { document.processInputSource(std::make_shared<Source>(r), context.password().empty() ? nullptr : context.password().data()); }
         catch (const QPDFExc& error) {
@@ -297,6 +250,13 @@ ParseStatus inspect(ParserContext& context, SecurityInspector security, bool pre
         number(r, "encrypted", document.isEncrypted() ? 1 : 0, "pdf.container");
         number(r, "password_required", 0, "pdf.container");
         auto trailer = document.getTrailer(), catalog = document.getRoot(), info = trailer.getKey("/Info");
+        if (preview) {
+            auto root_pages=catalog.getKey("/Pages"); auto declared=root_pages.isDictionary()?root_pages.getKey("/Count"):QPDFObjectHandle::newNull();
+            if(declared.isInteger() && declared.getIntValue()>=0){number(r,"preview_declared_page_count",declared.getIntValue(),object_id(root_pages));}
+            Attachments unused(r); Pages pages(r,unused,true); pages.walk(root_pages);
+            return document.getWarnings().empty()?ParseStatus::Complete:ParseStatus::Malformed;
+        }
+
         if (!info.isNull()) {
             if (!info.isDictionary()) { throw Failure{ParseStatus::Malformed, "PDF Info is not a dictionary", 0}; }
             Reader fields(context, 0, 0, "pdf.info"); scalar_tree(fields, info, "", object_id(info));
@@ -322,6 +282,7 @@ ParseStatus inspect(ParserContext& context, SecurityInspector security, bool pre
         attachments.associated(catalog.getKey("/AF"), "Catalog associated files");
         Pages pages(r, attachments, preview); pages.walk(catalog.getKey("/Pages")); pages.finish(); attachments.finish();
         if (security) { security(&document, raw, r, revisions); }
+        else { inspect_revisions(r,revisions); }
         bool warnings = false;
         for (const auto& warning : document.getWarnings()) {
             r.entry(); warnings = true; value(r, "library_warning", ValueKind::Text, warning.getMessageDetail(), "pdf.container");
@@ -343,7 +304,7 @@ public:
     explicit PdfMetadataParser(bool preview=false):preview_(preview){}
     const ParserCapability& capability() const noexcept override {
         static const ParserCapability value{"pdf.metadata", "Read-only PDF metadata pages attachments and revisions", "12.4.2", Probe | Extract, {"pdf"}};
-        static const ParserCapability preview{"pdf.preview","Bounded Standard-14 PDF text preview","12.4.2",Extract | DecodePreview,{"pdf"}};
+        static const ParserCapability preview{"pdf.preview","Requested-page verified ToUnicode and Standard-14 text preview","12.4.2",Extract | DecodePreview,{"pdf"}};
         return preview_?preview:value;
     }
     ParseStatus run(ParserContext& context) const override { return formats::pdf::inspect(context,nullptr,preview_); }

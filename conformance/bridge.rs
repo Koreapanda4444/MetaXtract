@@ -6,7 +6,8 @@ use std::{
 
 use metaxtract_native::{
     BoundedInput, InputLimits, NativeError, NativeErrorCode, ParserLimits, build_info, check_input,
-    detect_content, extract_parser, parser_capabilities, read_input, run_parser,
+    detect_content, extract_parser, extract_parser_page, parser_capabilities, read_input,
+    run_parser,
 };
 use metaxtract_schema::{
     ByteRange, Confidence, EvidenceKind, EvidencePath, EvidenceSegment, GeoPoint, RawValue,
@@ -234,7 +235,7 @@ fn dispatch(fields: &[&str]) -> Result<(), Box<dyn Error>> {
         ] => {
             let bytes = decode(value)?;
             let input = BoundedInput::from_bytes(bytes.clone(), InputLimits::default())?;
-            let result = extract_parser(
+            let result = extract_parser_page(
                 &input,
                 parser,
                 ParserLimits {
@@ -272,6 +273,12 @@ fn dispatch(fields: &[&str]) -> Result<(), Box<dyn Error>> {
                         .unwrap_or(ParserLimits::default().max_expansion_ratio),
                     ..ParserLimits::default()
                 },
+                None,
+                options
+                    .get(6)
+                    .map(|value| value.parse())
+                    .transpose()?
+                    .unwrap_or(0),
             )?;
             for observation in &result.observations {
                 if let Some(range) = observation.source_range

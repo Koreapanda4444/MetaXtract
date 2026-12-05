@@ -36,6 +36,7 @@ struct ReadSource;
 [[nodiscard]] FfiDetection ffi_detect(const ReadSource& source, FfiResourceLimits limits) noexcept;
 [[nodiscard]] FfiExtraction ffi_extract_transform(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, std::uint32_t mask) noexcept;
 [[nodiscard]] FfiExtraction ffi_extract_authenticated(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, rust::Slice<const std::uint8_t> password) noexcept;
+[[nodiscard]] FfiExtraction ffi_extract_page(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, rust::Slice<const std::uint8_t> password, std::uint32_t page) noexcept;
 [[nodiscard]] FfiExtraction ffi_extract(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits) noexcept;
 [[nodiscard]] FfiParserRun ffi_run_parser(
     const ReadSource& source,

@@ -28,7 +28,8 @@ struct ParserCapability final {
 
 class ParserContext final {
 public:
-    ParserContext(const RandomAccessInput& source, ResourceLimits limits, std::string_view password = {}, std::uint32_t sanitize_mask = 63) noexcept;
+    ParserContext(const RandomAccessInput& source, ResourceLimits limits, std::string_view password = {}, std::uint32_t sanitize_mask = 63, std::uint32_t preview_page = 0) noexcept;
+    [[nodiscard]] std::uint32_t preview_page() const noexcept { return preview_page_; }
     [[nodiscard]] std::uint32_t sanitize_mask() const noexcept { return sanitize_mask_; }
     [[nodiscard]] std::string_view password() const noexcept { return password_; }
 
@@ -43,6 +44,7 @@ private:
     ParserBudget budget_;
     std::string_view password_;
     std::uint32_t sanitize_mask_;
+    std::uint32_t preview_page_;
     std::vector<Observation> values_;
 };
 

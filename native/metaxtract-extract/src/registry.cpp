@@ -99,8 +99,8 @@ ParserRun run_parser(
     const ParserRegistry& registry,
     const std::string_view parser_id,
     const RandomAccessInput& source,
-    const ResourceLimits limits, const std::string_view password, const std::uint32_t sanitize_mask) noexcept {
-    ParserContext context(source, limits, password, sanitize_mask);
+    const ResourceLimits limits, const std::string_view password, const std::uint32_t sanitize_mask, const std::uint32_t preview_page) noexcept {
+    ParserContext context(source, limits, password, sanitize_mask, preview_page);
     auto status = ParseStatus::Complete;
     if (limits.max_wall_time_ms == 0) {
         status = ParseStatus::InvalidRequest;

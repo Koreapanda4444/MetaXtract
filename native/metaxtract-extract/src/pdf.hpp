@@ -18,12 +18,21 @@ struct Revision {
     std::uint64_t dictionary_offset = 0;
     std::uint64_t dictionary_length = 0;
     bool stream = false;
+    std::uint64_t eof_end = 0;
+    std::uint64_t eof_line_end = 0;
+    std::uint64_t footer_xref = UINT64_MAX;
+    bool linearized_supplement = false;
+    bool hybrid_conflict = false;
+    std::map<std::uint64_t, XrefSlot> slots;
     QPDFObjectHandle trailer;
 };
 struct History {
     std::vector<Revision> revisions;
     std::map<std::uint64_t, XrefSlot> slots;
     std::uint64_t eof_end = 0;
+    bool complete = true;
+    bool hybrid_conflict = false;
+    std::string incomplete_reason;
 };
 class Cursor final {
     Reader& r_;
@@ -48,6 +57,8 @@ void scalar_tree(Reader& r, QPDFObjectHandle object, const std::string& key,
 std::vector<std::uint8_t> stream_bytes(Reader& r, QPDFObjectHandle stream, bool decode);
 QPDFObjectHandle raw_dictionary(Reader& r, QPDF& raw, std::uint64_t offset, std::uint64_t object, std::uint64_t generation);
 History history(Reader& r, QPDF& raw);
+void preview_page(Reader& r, QPDFObjectHandle page, QPDFObjectHandle resources);
+void inspect_revisions(Reader& r, const History& history);
 using SecurityInspector = void (*)(QPDF*, QPDF&, Reader&, const History&);
 ParseStatus inspect(ParserContext& context, SecurityInspector security = nullptr, bool preview = false);
 }

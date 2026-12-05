@@ -270,7 +270,7 @@ FfiDetection ffi_detect(const ReadSource& source, const FfiResourceLimits limits
 FfiExtraction ffi_extract(const ReadSource& source, const rust::Str parser_id, const FfiResourceLimits limits) noexcept {
     return ffi_extract_authenticated(source, parser_id, limits, rust::Slice<const std::uint8_t>());
 }
-static FfiExtraction extract_common(const ReadSource& source, const rust::Str parser_id, const FfiResourceLimits limits, rust::Slice<const std::uint8_t> password, std::uint32_t mask) noexcept {
+static FfiExtraction extract_common(const ReadSource& source, const rust::Str parser_id, const FfiResourceLimits limits, rust::Slice<const std::uint8_t> password, std::uint32_t mask, std::uint32_t preview_page = 0) noexcept {
     try {
         const RustInput input(source);
         if (!password.empty() && (password.size() > 16385 || password[password.size()-1] != 0 || std::find(password.begin(), password.end()-1, 0) != password.end()-1)) {
@@ -278,7 +278,7 @@ static FfiExtraction extract_common(const ReadSource& source, const rust::Str pa
         }
         auto run = metaxtract::native::run_parser(metaxtract::native::default_registry(),
             std::string_view(parser_id.data(), parser_id.size()), input, convert_limits(limits),
-            password.empty() ? std::string_view{} : std::string_view(reinterpret_cast<const char*>(password.data()), password.size() - 1), mask);
+            password.empty() ? std::string_view{} : std::string_view(reinterpret_cast<const char*>(password.data()), password.size() - 1), mask, preview_page);
         rust::Vec<FfiObservation> values;
         for (auto& value : run.values) {
             rust::Vec<std::uint8_t> encoded;
@@ -313,6 +313,10 @@ FfiExtraction ffi_extract_authenticated(const ReadSource& source, rust::Str pars
 }
 FfiExtraction ffi_extract_transform(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, std::uint32_t mask) noexcept {
     return extract_common(source, parser_id, limits, rust::Slice<const std::uint8_t>(), mask);
+}
+
+FfiExtraction ffi_extract_page(const ReadSource& source, rust::Str parser_id, FfiResourceLimits limits, rust::Slice<const std::uint8_t> password, std::uint32_t page) noexcept {
+    return extract_common(source, parser_id, limits, password, 63, page);
 }
 
 FfiBudgetStatus ffi_validate_limits(

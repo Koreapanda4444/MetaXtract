@@ -290,6 +290,13 @@ pub(crate) mod bridge {
             limits: FfiResourceLimits,
             password: &[u8],
         ) -> FfiExtraction;
+        fn ffi_extract_page(
+            source: &ReadSource,
+            parser_id: &str,
+            limits: FfiResourceLimits,
+            password: &[u8],
+            page: u32,
+        ) -> FfiExtraction;
         fn ffi_extract(
             source: &ReadSource,
             parser_id: &str,
