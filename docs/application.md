@@ -440,7 +440,7 @@ GUI checkbox). Removing it invalidates the copy's provenance claims. Retained co
 profiles and visible content may still disclose information; this is not visual
 redaction or a guarantee of anonymity.
 
-Document property copies (72)
+Document property copies
 -----------------------------
 The same command and GUI also accept unencrypted PDF, OOXML and ODF packages.
 Choose document property groups with `--remove author,title,description,dates,custom,application`;
@@ -453,7 +453,7 @@ Document signatures require explicit invalidation consent. Signature fields may
 remain and are invalid for the transformed copy. Body text, comments, revisions,
 macros, attachments, nested metadata and visible content remain outside this scope.
 
-Verified publication (73)
+Verified output publication
 -------------------------
 Sanitized output is first written to a private temporary file next to its destination.
 The bundled normal parsers independently re-extract original and candidate, compare
@@ -464,7 +464,7 @@ Rust then checks the original's identity/full hashes again and atomically publis
 with no-clobber semantics. Failure or cancellation drops the candidate. A successful
 receipt proves these checks, not that every possible identifying fact was found.
 
-Incremental rescanning (74)
+Incremental rescanning
 --------------------------
 `metaxtract rescan ROOT --case CASE --baseline SCAN_ID`, or Scan queue →
 Rescan selected scan, creates a new scan while retaining the baseline. Each selected
@@ -472,12 +472,12 @@ file is reopened and fully hashed. The existing metadata cache independently che
 engine/options/filename/content identity before reuse. Same-size changes with a
 restored modification time cannot use stale results. A bounded inventory (10,000
 files / 4 MiB) compares added, changed, replaced, unchanged and removed files and
-reports actual cache hits. Root identity must match. Removal is asserted only for
-complete compatible inventories; interrupted/limited/incompatible comparisons mark
+reports actual cache hits. Root identity must match. Additions and removals are asserted only for
+complete compatible baseline inventories; interrupted/limited/incompatible comparisons mark
 absent files unverified. Authenticated PDF sessions and checkpoint resume are separate
 from incremental rescans. Older scans without an inventory require a new baseline.
 
-Optional directory monitoring (75)
+Optional directory monitoring
 ----------------------------------
 Monitoring is off by default. Choose Scan queue → Monitor selected directory, or
 `metaxtract watch ROOT --case CASE [--interval-ms 5000 --polls N]`. CLI monitoring

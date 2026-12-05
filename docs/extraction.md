@@ -110,7 +110,8 @@ Pugixml parses XMP without resolving custom or external entities. Zlib decompres
 in bounded chunks with allocation and decoded-byte accounting. XML traversal enforces depth,
 entry and deadline budgets. Decoded fields have packet/stream provenance and no fabricated
 source offsets; direct fields retain their exact encoded source bytes. Extended JPEG XMP
-fragments are preserved with an explicit assembly limitation. Image pixels and arbitrary
+fragments are assembled only after validating their GUID, declared length, coverage and MD5.
+Missing, overlapping, conflicting or unlinked fragments retain explicit failure evidence. Image pixels and arbitrary
 Photoshop resources are not decoded by this parser.
 
 ## HEIF and camera RAW

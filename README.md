@@ -37,6 +37,14 @@ The desktop also provides redaction previews, CSV/JSONL exports, HTML/JSON repor
 keys/signatures, case bundles, imports, audit verification and parser diagnostics.
 See [native extraction coverage](docs/extraction.md) for supported fields and limitations.
 
+Advanced workflows also provide linked Extended XMP and sidecar/export associations,
+PDF password input, scoped PDF CMS and C2PA verification, new metadata-sanitized copies,
+full-hash incremental rescanning and optional directory monitoring. Integrity, content binding
+and certificate trust have separate outcomes. C2PA verification covers a bounded subset;
+it does not establish complete profile conformance, identity or the truth of visible content.
+Use **Export and tools → Create sanitized copy**, **Scan queue → Rescan selected scan**,
+or **Monitor selected directory**. Originals remain separate from new outputs.
+
 The Python application has been retired after captured-field and workflow acceptance checks.
 Its source remains in Git history; the input corpus, expected fields and genuine earlier case
 artifacts remain in [conformance](conformance/README.md) for continued compatibility verification.
@@ -133,3 +141,5 @@ counterparts; update both when behavior or design changes.
 | Migration verification | [Conformance](conformance/README.md) | [전환 검증](conformance/README_KR.md) |
 | Current GUI and CLI | [Rust application](docs/application.md) | [Rust 앱 사용법](docs/application_KR.md) |
 | Standalone installation and verification | [Packages](docs/packaging.md) | [독립 패키지](docs/packaging_KR.md) |
+
+[Phase 9 final acceptance](docs/finalization.md)

@@ -429,58 +429,53 @@ JPEG·PNG·WebP 사본을 만듭니다. 이미지 재인코딩 없이 비표시 
 또는 대응 체크박스를 명시해야 합니다. 표시 내용과 보존된 색상 프로필의 개인정보까지
 제거하거나 익명성을 보장하는 기능은 아닙니다.
 
-Document property copies (72)
------------------------------
-The same command and GUI also accept unencrypted PDF, OOXML and ODF packages.
-Choose document property groups with `--remove author,title,description,dates,custom,application`;
-all groups are selected by default. PDF Info/catalog XMP and package property XML
-are rewritten; historical PDF objects and ZIP comments/extra fields are not copied.
-PDF protected object graphs (including encoded content/resources) and non-property
-package member bytes are compared before/after. Encrypted PDFs/ODF, ambiguous members,
-DTD property XML, unsupported layouts and exhausted budgets fail without publication.
-Document signatures require explicit invalidation consent. Signature fields may
-remain and are invalid for the transformed copy. Body text, comments, revisions,
-macros, attachments, nested metadata and visible content remain outside this scope.
+문서 속성 제거 사본
+--------------------
+같은 명령과 GUI로 암호화되지 않은 PDF·OOXML·ODF를 처리합니다.
+`--remove author,title,description,dates,custom,application`에서 제거할 속성을 고릅니다.
+기본값은 전체 그룹입니다. PDF Info·카탈로그 XMP와 패키지 속성 XML을 다시 작성하며,
+과거 PDF 개정의 참조되지 않는 객체, ZIP 주석·확장 필드는 복사하지 않습니다.
+PDF의 보호 대상 객체 그래프·인코딩된 스트림과 문서 패키지의 속성 외 항목 바이트를
+처리 전후 대조합니다. 암호화된 PDF·ODF, 모호한 항목, 속성 DTD, 미지원 구조와 한도
+초과는 저장하지 않습니다. 문서 서명 무효화는 명시적으로 허용해야 하며, 남은 서명 필드를
+유효한 서명으로 해석하면 안 됩니다. 본문·주석·수정 이력·매크로·첨부·중첩 메타데이터와
+화면에 표시되는 내용은 제거 범위 밖입니다.
 
-Verified publication (73)
--------------------------
-Sanitized output is first written to a private temporary file next to its destination.
-The bundled normal parsers independently re-extract original and candidate, compare
-detected format, verify the candidate's SHA-256 and require complete, stable root
-records. The receipt lists changed/removed and remaining observed fields (up to 256
-per list; truncation is explicit), without copying private values into the receipt.
-Rust then checks the original's identity/full hashes again and atomically publishes
-with no-clobber semantics. Failure or cancellation drops the candidate. A successful
-receipt proves these checks, not that every possible identifying fact was found.
+출력 검증과 저장
+-----------------
+사본은 최종 경로와 같은 디렉터리의 비공개 임시 파일에 먼저 씁니다. 원본과 사본을
+일반 파서로 다시 추출하고, 판별 형식·사본 SHA-256과 완전하고 안정적인 루트 결과를
+확인합니다. 영수증에는 제거·변경된 필드, 남은 필드, 새로 관측한 필드를 목록별 최대
+256개까지 기록하고 생략 여부를 표시합니다. 원본 값을 영수증에 복사하지 않습니다.
+원본의 식별자와 전체 해시를 다시 확인한 뒤 기존 파일을 덮어쓰지 않는 원자적 저장으로
+게시합니다. 실패·취소 시 임시 파일을 정리합니다. 이 결과는 수행한 검사에 대한 근거이며,
+모든 종류의 식별 정보를 찾아 제거했다는 보장은 아닙니다.
 
-Incremental rescanning (74)
---------------------------
-`metaxtract rescan ROOT --case CASE --baseline SCAN_ID`, or Scan queue →
-Rescan selected scan, creates a new scan while retaining the baseline. Each selected
-file is reopened and fully hashed. The existing metadata cache independently checks
-engine/options/filename/content identity before reuse. Same-size changes with a
-restored modification time cannot use stale results. A bounded inventory (10,000
-files / 4 MiB) compares added, changed, replaced, unchanged and removed files and
-reports actual cache hits. Root identity must match. Removal is asserted only for
-complete compatible inventories; interrupted/limited/incompatible comparisons mark
-absent files unverified. Authenticated PDF sessions and checkpoint resume are separate
-from incremental rescans. Older scans without an inventory require a new baseline.
+증분 재스캔
+------------
+`metaxtract rescan ROOT --case CASE --baseline SCAN_ID` 또는 스캔 대기열의
+**Rescan selected scan**을 사용하면 기준 스캔을 보존하면서 새 스캔을 만듭니다.
+선택한 파일을 다시 열어 전체 해시를 계산하고, 엔진·옵션·파일명·내용을 검증한 캐시만
+재사용합니다. 파일 크기와 수정 시각이 같아도 내용이 달라지면 이전 결과를 사용하지 않습니다.
+최대 10,000개 파일·4 MiB의 목록에서 추가·변경·교체·동일·삭제와 실제 캐시 사용 수를
+비교합니다. 루트 식별자가 일치해야 합니다. 완전하고 호환되는 목록에서만 추가·삭제를
+확정하며, 중단·한도 초과·정책 차이로 불확실한 항목은 미검증으로 표시합니다.
+암호를 입력한 PDF 스캔과 체크포인트 재개는 증분 재스캔과 구분합니다. 목록이 없는 이전
+스캔은 새 기준 스캔을 먼저 만들어야 합니다.
 
-Optional directory monitoring (75)
-----------------------------------
-Monitoring is off by default. Choose Scan queue → Monitor selected directory, or
-`metaxtract watch ROOT --case CASE [--interval-ms 5000 --polls N]`. CLI monitoring
-continues until interrupted unless a positive poll count is supplied. GUI polling
-runs in a background thread and offers pause/resume/stop; changing/closing the case
-or window drops the monitor. Resume requires a full rescan to cover the paused gap.
-Notifications are deduplicated and coalesced into one pending root rescan. Queue
-overflow requests a full rescan instead of silently losing events. Actual analysis
-reopens files and verifies identity/full hashes through the normal scanner/cache.
+선택형 폴더 감시
+-----------------
+기본값은 꺼짐입니다. 스캔 대기열의 **Monitor selected directory** 또는
+`metaxtract watch ROOT --case CASE [--interval-ms 5000 --polls N]`을 사용합니다.
+CLI는 양의 반복 횟수를 지정하지 않으면 중단할 때까지 실행합니다. GUI의 배경 스레드에서
+일시정지·재개·종료를 제어하며, 케이스를 바꾸거나 창을 닫으면 감시를 해제합니다.
+재개 시에는 정지 중 변경을 포함해 전체 재스캔을 요청합니다. 중복 통지를 합쳐 하나의
+재스캔으로 처리하며, 대기열 한도를 넘으면 통지를 버리는 대신 전체 재확인을 요청합니다.
+분석 시에는 일반 스캐너에서 파일을 다시 열고 식별자·전체 해시를 검증합니다.
 
-Portable polling checks selected files using full SHA-256, not only timestamps.
-Default limits are 10,000 files, 20,000 directory entries, 32 MiB per hashed file,
-64 MiB hashed per poll and 10 seconds per poll. Coverage is explicitly incomplete
-when permissions, unsupported entries, size or time budgets prevent a complete
-snapshot; absent entries are not reported as confirmed removals in that state.
-Case/checkpoint/cache artifacts are excluded to avoid self-triggered rescans.
-No runtime dependency, background service or OS-specific event path is trusted.
+시각만 대조하지 않고 선택한 파일의 전체 SHA-256을 계산하는 주기적 감시입니다.
+기본 한도는 파일 10,000개, 디렉터리 항목 20,000개, 파일당 해시 32 MiB, 회차당 해시
+64 MiB·10초입니다. 권한·미지원 항목·크기·시간 한도로 전체를 확인하지 못하면 범위가
+불완전하다고 표시하며, 보이지 않는 항목을 삭제로 확정하지 않습니다. 케이스·체크포인트·
+캐시 파일은 감시 대상에서 제외합니다. 별도 실행 서비스나 운영체제별 이벤트 경로에
+의존하지 않습니다.

@@ -47,6 +47,13 @@ Rust GUI·CLI에서 스캔·일시정지·재개, 페이지별 레코드, 원본
 감사 검증과 파서 진단도 제공합니다.
 지원 필드와 한계는 [추출 지원 범위](docs/extraction_KR.md)를 참고합니다.
 
+확장 XMP 조립과 사이드카·내보낸 정보 연결, PDF 암호 입력, PDF CMS·C2PA 범위별 검증,
+메타데이터를 제거한 새 사본, 전체 해시 기반 증분 재스캔과 선택형 폴더 감시도 제공합니다.
+무결성·내용 연결·인증서 신뢰는 별도 결과입니다. C2PA는 제한된 하위 범위를 검증하며,
+전체 규격 적합성·작성자 신원·표시 내용의 진실을 증명하지 않습니다.
+**내보내기 및 도구 → Create sanitized copy**, **스캔 대기열 → Rescan selected scan** 또는
+**Monitor selected directory**에서 사용할 수 있습니다. 원본과 새 출력 파일은 분리됩니다.
+
 기록한 필드와 사용 흐름의 인수 검증을 통과해 Python 앱을 제거했습니다. 소스는 Git 이력에
 보존하며 입력 샘플·예상 필드·실제 이전 케이스 산출물은 [호환성 검증 자료](conformance/README_KR.md)에
 남겨 이후에도 같은 기준으로 검사합니다.
@@ -138,3 +145,5 @@ README는 처음 실행하는 방법을 안내합니다. `docs/`는 추출 엔�
 | 언어 전환 검증 | [Conformance](conformance/README.md) | [전환 검증](conformance/README_KR.md) |
 | 현재 GUI·CLI 사용법 | [Rust application](docs/application.md) | [Rust 앱 사용법](docs/application_KR.md) |
 | 독립 설치·검증 | [Packages](docs/packaging.md) | [독립 패키지](docs/packaging_KR.md) |
+
+[Phase 9 최종 인수 검증](docs/finalization_KR.md)
