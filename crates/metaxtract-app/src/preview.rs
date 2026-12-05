@@ -233,7 +233,10 @@ pub fn load_page(
     request.options.recursive.parser.max_wall_time_ms = 10000;
     request.options.file_wall_time_ms = 20000;
     request.options.recursive.parser.max_source_bytes = source_limit as u64;
-    request.options.recursive.max_total_input_bytes = source_limit as u64;
+    // The verified root remains file-backed. This budget covers retained virtual
+    // members, not the source file's streaming size, and must fit the worker's
+    // conservative reservation alongside decoding, result and hash buffers.
+    request.options.recursive.max_total_input_bytes = 32 * 1024 * 1024;
     request.options.recursive.parser.max_allocation_bytes = 256 * 1024 * 1024;
     request.options.recursive.parser.max_read_bytes = 64 * 1024 * 1024;
     request.options.recursive.parser.max_decoded_bytes = 32 * 1024 * 1024;

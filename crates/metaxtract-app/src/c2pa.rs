@@ -1,12 +1,12 @@
 //! Explicit offline C2PA association. Original files are opened read-only, snapshotted,
 //! hashed twice, and checked again before any derived assessment is stored.
+use crate::core::c2pa::{BoundedInput, C2paTrustPolicy, ParserLimits, inspect_c2pa_association};
 use crate::{
     analysis,
     core::scan::{FileStamp, NativePath, ScanControl, ScanRoot, SymlinkPolicy},
     schema::*,
     storage::{CaseWorkspace, ScanStatus},
 };
-use crate::core::c2pa::{BoundedInput, C2paTrustPolicy, ParserLimits, inspect_c2pa_association};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
