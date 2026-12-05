@@ -17,6 +17,7 @@ mod explorer_search;
 mod file_actions;
 mod files;
 mod finding_review;
+mod fonts;
 mod formatting;
 mod i18n;
 mod ingestion;
@@ -47,38 +48,8 @@ mod validation;
 mod watch;
 mod workflows;
 mod workspace;
-use eframe::egui;
 use std::path::PathBuf;
 
-fn fonts(ctx: &egui::Context) -> bool {
-    let candidates = std::env::var_os("METAXTRACT_FONT_PATH")
-        .map(PathBuf::from)
-        .into_iter()
-        .chain([
-            PathBuf::from("C:/Windows/Fonts/malgun.ttf"),
-            PathBuf::from("/System/Library/Fonts/AppleSDGothicNeo.ttc"),
-            PathBuf::from("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
-            PathBuf::from("/usr/share/fonts/truetype/nanum/NanumGothic.ttf"),
-        ]);
-    for path in candidates {
-        if let Ok(bytes) = metaxtract_app::read_bytes(&path, 32 * 1024 * 1024) {
-            let mut fonts = egui::FontDefinitions::default();
-            fonts
-                .font_data
-                .insert("korean".into(), egui::FontData::from_owned(bytes).into());
-            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-                fonts
-                    .families
-                    .entry(family)
-                    .or_default()
-                    .push("korean".into());
-            }
-            ctx.set_fonts(fonts);
-            return true;
-        }
-    }
-    false
-}
 fn main() -> eframe::Result {
     let mut open = None;
     let mut smoke = false;
@@ -125,7 +96,7 @@ fn main() -> eframe::Result {
         "MetaXtract",
         options,
         Box::new(move |cc| {
-            let korean = fonts(&cc.egui_ctx);
+            let korean = fonts::install(&cc.egui_ctx);
             let mut desktop = desktop::Desktop::new(cc, open, smoke, korean);
             desktop.validation = validation.map(crate::validation::Validation::new);
             if let Some(path) = analyze {

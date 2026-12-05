@@ -1,5 +1,11 @@
 # Dependency policy
 
+The desktop directly reuses egui's already locked `ab_glyph` 0.2.32 (Apache-2.0)
+to validate installed font faces and Hangul coverage before selecting a fallback.
+Its upstream LICENSE and pure-Rust parser were reviewed; it is already distributed
+on Windows, macOS and Linux through egui, so this adds no new package or runtime tool.
+Operating-system fonts remain on the user's machine and are not redistributed.
+
 C2PA semantic display uses exact-pinned ciborium 0.2.2 with a depth-limited reader and
 bounded packet/value counts. The Apache-2.0 LICENSE files for ciborium, ciborium-io and
 ciborium-ll were reviewed and are collected by the existing Rust notice packager. Native

@@ -383,6 +383,8 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
             advanced_keys = ("pdf_page_preview", "c2pa_association", "advanced_reports", "batch_copies", "relationship_index")
             if advanced.get("complete") is not True or any(advanced.get("checks", {}).get(key, {}).get("status") != "passed" for key in advanced_keys):
                 raise ValueError("Native desktop extended acceptance is incomplete")
+            if advanced["checks"]["pdf_page_preview"].get("display_glyph_coverage") is not True:
+                raise ValueError("Native desktop Korean display glyphs were not verified")
             if not advanced_file.is_file() or json.loads(advanced_file.read_text(encoding="utf-8")) != advanced:
                 raise ValueError("Extended desktop acceptance receipts differ")
             advanced_frames = ["desktop-advanced-" + name + ".ppm" for name in ("pdf-page2", "c2pa", "report", "batch-cancelled", "batch-complete", "relationships")]

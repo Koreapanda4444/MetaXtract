@@ -1,5 +1,10 @@
 # 의존성 정책
 
+데스크톱은 egui가 이미 고정한 `ab_glyph` 0.2.32(Apache-2.0)를 직접 재사용해 설치 글꼴의
+유효성과 한글 글리프를 확인한 뒤 대체 글꼴을 선택합니다. 원본 LICENSE와 순수 Rust 파서를
+검토했으며 egui를 통해 Windows·macOS·Linux에 이미 배포하므로 새 패키지나 외부 실행 도구가
+추가되지 않습니다. 운영체제 글꼴은 사용자 기기에서 읽으며 재배포하지 않습니다.
+
 C2PA 의미 표시는 정확히 고정한 ciborium 0.2.2를 사용하며 읽기 깊이·패킷 크기·값 개수를
 제한합니다. ciborium·ciborium-io·ciborium-ll의 Apache-2.0 LICENSE를 검토했고 기존
 Rust 고지 수집기로 배포에 포함합니다. 저장 형식과 JUMBF 원시 추출은 C++에서 담당하며

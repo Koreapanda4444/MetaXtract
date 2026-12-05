@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# Reuse egui's already locked parser to reject missing Hangul glyphs before installation.
+ab_glyph = "=0.2.32"
 metaxtract-app.workspace = true
 eframe.workspace = true
 serde.workspace = true

@@ -161,8 +161,11 @@ cargo run -p metaxtract-gui --locked -- investigation.mxcase
 실행하지 않고 직접 입력과 운영체제 원래 경로 표현의 항목 선택을 지원합니다. 최근 경로는
 운영체제 MetaXtract 설정 디렉터리에 저장합니다.
 
-한국어 표시는 Windows의 맑은 고딕, macOS의 Apple SD Gothic Neo, Linux의 Noto Sans CJK·
-나눔고딕을 사용합니다. 필요하면 설치된 TrueType/OpenType 폰트 경로를 `METAXTRACT_FONT_PATH`로
+한국어 표시는 Windows의 맑은 고딕, macOS의 Apple Gothic·Apple SD Gothic Neo, Linux의 Noto Sans CJK·
+나눔고딕을 사용합니다. 글꼴은 파일당 128 MiB로 제한하며 32 MiB를 넘는 시스템 TTC 모음도
+읽습니다. 손상되거나 한글이 없는 지정 글꼴은 사용 가능한 시스템 글꼴로 대체합니다.
+설치 GUI 검사에서 비례·고정폭 글꼴의 실제 한글 글리프 제공 여부를 확인합니다.
+필요하면 설치된 TrueType/OpenType 폰트 경로를 `METAXTRACT_FONT_PATH`로
 지정하세요. Linux는 데스크톱 디스플레이, OpenGL과 libxkbcommon의 X11 실행 라이브러리
 (Ubuntu/Debian의 `libxkbcommon-x11-0`)가 필요합니다. `--smoke`는 실제 창을 띄워
 여러 프레임을 렌더링한 후 종료하는 설치 확인용 옵션입니다. 케이스 작업은 백그라운드에서

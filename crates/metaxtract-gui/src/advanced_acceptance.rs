@@ -392,7 +392,19 @@ impl AdvancedAcceptance {
                     app.preview.control.is_none(),
                     "Completed PDF preview retained a live control",
                 )?;
-                self.request_frame(ctx, "desktop-advanced-pdf-page2.ppm", &[&["Loaded page 2"]])?;
+                for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                    require(
+                        ctx.fonts(|fonts| {
+                            fonts.has_glyphs(&egui::FontId::new(14.0, family), "한글한국어가힣")
+                        }),
+                        "Installed desktop lacks Korean display glyphs",
+                    )?;
+                }
+                self.request_frame(
+                    ctx,
+                    "desktop-advanced-pdf-page2.ppm",
+                    &[&["Loaded page 2"], &["한글"]],
+                )?;
             }
             5 => {
                 if !self.capture(ctx, "desktop-advanced-pdf-page2.ppm")? {
@@ -423,7 +435,7 @@ impl AdvancedAcceptance {
                         .is_some_and(|preview| preview.pdf_page == Some(2)),
                     "Cancelled request replaced the previously verified PDF page",
                 )?;
-                self.checks.insert("pdf_page_preview".into(),json!({"status":"passed","source":"self-generated 2-page PDF","observed_page":2,"declared_pages":2,"mapped_text":"한글","mapping_status":"verified_tounicode_utf16be","cancelled_request_page":1,"cancel_reason":reason,"control_cleaned":true,"frame":"desktop-advanced-pdf-page2.ppm","scope":"Text/code/ToUnicode evidence on selected page; no PDF glyph-shape or full-layout claim"}));
+                self.checks.insert("pdf_page_preview".into(),json!({"status":"passed","source":"self-generated 2-page PDF","observed_page":2,"declared_pages":2,"mapped_text":"한글","mapping_status":"verified_tounicode_utf16be","display_glyph_coverage":true,"glyph_probe":"한글한국어가힣; proportional and monospace","cancelled_request_page":1,"cancel_reason":reason,"control_cleaned":true,"frame":"desktop-advanced-pdf-page2.ppm","scope":"Text/code/ToUnicode evidence and actual display glyph availability on selected page; no PDF glyph-shape or full-layout claim"}));
                 app.tab = Tab::Analysis;
                 app.analysis.view = 8;
                 app.chosen(

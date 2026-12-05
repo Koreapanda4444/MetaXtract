@@ -2085,6 +2085,7 @@ dependencies = [
 name = "metaxtract-gui"
 version = "0.4.0"
 dependencies = [
+ "ab_glyph",
  "eframe",
  "metaxtract-app",
  "rfd",

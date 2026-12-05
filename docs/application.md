@@ -167,9 +167,12 @@ snapshot before reopening the copy. The original case is retained. A bounded pat
 typed paths and native directory entries without launching another program. Recent paths are
 stored in the operating system's MetaXtract configuration directory.
 
-Korean text uses Malgun Gothic on Windows, Apple SD Gothic Neo on macOS, or installed Noto Sans
+Korean text uses Malgun Gothic on Windows, Apple Gothic/Apple SD Gothic Neo on macOS, or installed Noto Sans
 CJK/Nanum Gothic on Linux. Set `METAXTRACT_FONT_PATH` to an installed TrueType/OpenType font if
-needed. Linux requires a desktop display, OpenGL and libxkbcommon's X11 runtime
+needed. Font loading is bounded to 128 MiB per file, including system TTC collections larger
+than 32 MiB. Malformed or non-Hangul overrides fall back to a usable system font. Installed
+desktop acceptance checks Hangul glyph availability in both proportional and monospace text.
+Linux requires a desktop display, OpenGL and libxkbcommon's X11 runtime
 (`libxkbcommon-x11-0` on Ubuntu/Debian); `--smoke` opens the actual window and exits
 after several rendered frames for installation checks. Case operations execute in background jobs
 so the interface remains responsive. Original application artwork is preserved.
