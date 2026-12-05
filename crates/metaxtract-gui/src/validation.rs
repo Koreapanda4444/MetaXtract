@@ -5,7 +5,7 @@ use crate::{
 };
 use eframe::egui;
 use std::{
-    io,
+    io::{self, Write},
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -32,7 +32,7 @@ impl Desktop {
         };
         ctx.request_repaint_after(Duration::from_millis(25));
         let outcome = (|| -> io::Result<bool> {
-            if validation.started.elapsed() > Duration::from_secs(90) {
+            if validation.started.elapsed() > Duration::from_secs(180) {
                 return Err(io::Error::other(format!(
                     "Desktop workflow timed out at step {}: {}",
                     validation.step, self.status
@@ -142,6 +142,137 @@ impl Desktop {
                     );
                     self.run_workflow(ctx);
                 }
+                9 => {
+                    if !validation.directory.join("validation.json").is_file() {
+                        return Err(io::Error::other("JSON report missing"));
+                    }
+                    self.workflows.select_action(18);
+                    self.workflow_path(Field::Input, validation.directory.join("validation.png"));
+                    self.workflow_path(Field::Output, validation.directory.join("sanitized.png"));
+                    self.run_workflow(ctx);
+                }
+                10 => {
+                    let receipt = self.workflows.result.as_ref().ok_or_else(|| {
+                        io::Error::other(format!("Sanitized copy failed: {}", self.status))
+                    })?;
+                    if receipt["original_unchanged"] != true
+                        || receipt["verification"]["after_observations"]
+                            .as_u64()
+                            .unwrap_or(0)
+                            == 0
+                    {
+                        return Err(io::Error::other(
+                            "Sanitized copy verification was not displayed",
+                        ));
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+                }
+                11 => {
+                    let image = ctx.input(|input| {
+                        input.events.iter().find_map(|event| {
+                            if let egui::Event::Screenshot { image, .. } = event {
+                                Some(image.clone())
+                            } else {
+                                None
+                            }
+                        })
+                    });
+                    let Some(image) = image else {
+                        return Ok(false);
+                    };
+                    if image.size[0] < 640
+                        || image.size[1] < 480
+                        || image
+                            .pixels
+                            .iter()
+                            .map(|pixel| pixel.to_array())
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            < 32
+                    {
+                        return Err(io::Error::other(
+                            "Desktop rendered an empty or undersized frame",
+                        ));
+                    }
+                    let mut output = std::io::BufWriter::new(std::fs::File::create(
+                        validation.directory.join("desktop-frame.ppm"),
+                    )?);
+                    write!(output, "P6\n{} {}\n255\n", image.size[0], image.size[1])?;
+                    for pixel in &image.pixels {
+                        output.write_all(&[pixel.r(), pixel.g(), pixel.b()])?;
+                    }
+                    output.flush()?;
+                    self.scan.next_baseline = self.active_scan.clone();
+                    self.start_scan(ctx, validation.directory.join("validation.png"), None);
+                }
+                12 => {
+                    let delta = self
+                        .scan
+                        .outcome
+                        .as_ref()
+                        .and_then(|outcome| outcome.incremental.as_ref())
+                        .ok_or_else(|| {
+                            io::Error::other(format!(
+                                "Desktop incremental rescan failed: {}",
+                                self.status
+                            ))
+                        })?;
+                    if delta.unchanged != 1 || delta.cache_hits != 1 {
+                        return Err(io::Error::other(
+                            "Desktop rescan failed to reuse verified metadata",
+                        ));
+                    }
+                    let root = validation.directory.join("watched");
+                    std::fs::create_dir(&root)?;
+                    std::fs::copy(
+                        validation.directory.join("validation.png"),
+                        root.join("source.png"),
+                    )?;
+                    let case = self
+                        .case
+                        .as_ref()
+                        .ok_or_else(|| io::Error::other("Desktop case was lost"))?;
+                    self.scan.held = true;
+                    self.scan.watch = Some(crate::watch::WatchUi::start(
+                        root,
+                        case.path().into(),
+                        false,
+                        ctx.clone(),
+                    )?);
+                }
+                13 => {
+                    let watch = self.scan.watch.as_mut().ok_or_else(|| {
+                        io::Error::other(format!("Desktop monitor failed: {}", self.status))
+                    })?;
+                    if !watch.coverage_complete {
+                        return Ok(false);
+                    }
+                    watch.pending = false;
+                    watch.toggle_pause();
+                }
+                14 => {
+                    let watch = self
+                        .scan
+                        .watch
+                        .as_mut()
+                        .ok_or_else(|| io::Error::other("Desktop monitor disappeared"))?;
+                    if !watch.paused {
+                        return Err(io::Error::other("Desktop monitor did not pause"));
+                    }
+                    watch.toggle_pause();
+                }
+                15 => {
+                    let watch = self
+                        .scan
+                        .watch
+                        .as_ref()
+                        .ok_or_else(|| io::Error::other("Desktop monitor disappeared"))?;
+                    if watch.paused || !watch.pending {
+                        return Ok(false);
+                    }
+                    self.scan.watch = None;
+                    self.scan.held = false;
+                }
                 _ => {
                     if !validation.directory.join("validation.json").is_file() {
                         return Err(io::Error::other(format!(
@@ -167,7 +298,7 @@ impl Desktop {
             result => {
                 let value = match result {
                     Ok(true) => {
-                        serde_json::json!({"ok":true,"open_scan_search_inspect_analyze_export":true,"source_preserved":true})
+                        serde_json::json!({"ok":true,"open_scan_search_inspect_analyze_export":true,"source_preserved":true,"sanitized_copy":true,"incremental_rescan":true,"monitor_start_pause_resume_stop":true,"rendered_frame":"desktop-frame.ppm","acceptance_mode":"automated_native_gui; not manual usability review"})
                     }
                     Err(e) => serde_json::json!({"ok":false,"error":e.to_string()}),
                     _ => unreachable!(),

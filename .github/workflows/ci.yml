@@ -308,7 +308,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Rust-installation-${{ runner.os }}-${{ runner.arch }}
-          path: package-current/installation-verification.json
+          path: |
+            package-current/installation-verification.json
+            package-current/desktop-acceptance/**
           if-no-files-found: error
 
   cleanup-stalled-packaging:

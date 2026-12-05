@@ -36,12 +36,18 @@ fn check() -> io::Result<(String, bool)> {
         .limit(262144)
         .read_to_string()
         .map_err(io::Error::other)?;
-    let release: serde_json::Value = serde_json::from_str(&body).map_err(io::Error::other)?;
+    release_result(&body)
+}
+fn release_result(body: &str) -> io::Result<(String, bool)> {
+    if body.len() > 262144 {
+        return Err(io::Error::other("Release response exceeds its bound"));
+    }
+    let release: serde_json::Value = serde_json::from_str(body).map_err(io::Error::other)?;
     let tag = release["tag_name"]
         .as_str()
         .ok_or_else(|| io::Error::other("Release version missing"))?;
     let latest = version(tag).ok_or_else(|| io::Error::other("Unsupported release version"))?;
-    if release["draft"] == true || release["prerelease"] == true {
+    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
         return Err(io::Error::other("Stable release unavailable"));
     }
     Ok((
@@ -67,6 +73,23 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stable_update_responses_require_explicit_flags_and_bounded_versions() {
+        assert!(
+            release_result(r#"{"tag_name":"v0.10.0","draft":false,"prerelease":false}"#)
+                .unwrap()
+                .1
+        );
+        for body in [
+            r#"{"tag_name":"v0.10.0"}"#,
+            r#"{"tag_name":"v0.10.0-beta","draft":false,"prerelease":false}"#,
+            r#"{"tag_name":"v0.10.0","draft":true,"prerelease":false}"#,
+            "not json",
+        ] {
+            assert!(release_result(body).is_err());
+        }
+        assert!(release_result(&" ".repeat(262145)).is_err());
+    }
     #[test]
     fn versions_compare_numerically_and_reject_prereleases() {
         assert!(version("v0.10.0") > version("0.2.0"));

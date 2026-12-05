@@ -225,7 +225,7 @@ def invoke(app: Path, env: dict, *args: object, role: str = "cli", success: bool
         child_env["GALLIUM_DRIVER"] = "llvmpipe"
     with windows_graphics(graphics):
         result = subprocess.run([str(executable), *map(str, args)], cwd=app.parent,
-                                env=child_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120 if "--validate-workflows" in args else 60)
+                                env=child_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=210 if "--validate-workflows" in args else 60)
     if success != (result.returncode == 0):
         raise ValueError(f"{role} {args[0]} exit {result.returncode}: {result.stderr[-2000:]} {result.stdout[:1000]}")
     if not success or not json_output:
@@ -261,7 +261,7 @@ def write_evidence(path: Path) -> None:
                      + chunk(b"IDAT", zlib.compress(b"\0\xff\0\0")) + chunk(b"IEND", b""))
 
 
-def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | None = None) -> dict:
+def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | None = None, acceptance: Path | None = None) -> dict:
     with tempfile.TemporaryDirectory(prefix="MetaXtract install 근거 ") as temporary:
         root = Path(temporary)
         app = root / "Application with spaces 한글"
@@ -372,6 +372,17 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
             result = json.loads((validation / "desktop-workflows.json").read_text(encoding="utf-8"))
             if result.get("ok") is not True:
                 raise ValueError("Native desktop workflow failed: " + str(result))
+            required = ("sanitized_copy", "incremental_rescan", "monitor_start_pause_resume_stop", "source_preserved")
+            if any(result.get(key) is not True for key in required):
+                raise ValueError("Native desktop advanced acceptance is incomplete")
+            frame = validation / "desktop-frame.ppm"
+            if not frame.is_file() or not frame.read_bytes().startswith(b"P6\n"):
+                raise ValueError("Native desktop rendered-frame evidence is missing")
+            if acceptance:
+                acceptance.mkdir(parents=True, exist_ok=True)
+                for name in ("desktop-workflows.json", "desktop-frame.ppm"):
+                    shutil.copyfile(validation / name, acceptance / name)
+
 
         # Take the preservation baseline after every intentional GUI settings change.
         desktop_digest = digest(desktop) if gui else None
@@ -423,7 +434,7 @@ def main() -> int:
         raise ValueError("choose one previous-package option")
     baseline = args.previous or (args.previous_if_present if args.previous_if_present and args.previous_if_present.exists() else None)
     previous = find_package(baseline) if baseline else None
-    result = workflow(current, previous, args.gui_smoke, args.windows_opengl_directory)
+    result = workflow(current, previous, args.gui_smoke, args.windows_opengl_directory, args.dist / "desktop-acceptance")
     if args.native_formats:
         from platform_verify import verify_formats
         result["native_formats"] = verify_formats(args.dist, args.gui_smoke, args.windows_opengl_directory)
