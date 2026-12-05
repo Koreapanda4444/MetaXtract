@@ -72,6 +72,8 @@ target_compile_features(metaxtract_extract PUBLIC cxx_std_20)
 target_link_libraries(metaxtract_extract PUBLIC archive_static mx_pugixml mx_zlib mx_libraw tag mx_avformat mx_avcodec mx_avutil mx_swscale mx_swresample mx_qpdf)
 set_target_properties(metaxtract_extract PROPERTIES POSITION_INDEPENDENT_CODE ON)
 install(TARGETS metaxtract_extract ARCHIVE DESTINATION lib)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/UNICODE-LICENSE.txt"
+  DESTINATION share/metaxtract/licenses RENAME Unicode-CP949.txt)
 
 if(METAXTRACT_CONFORMANCE)
   target_sources(metaxtract_extract PRIVATE ${PROJECT_SOURCE_DIR}/conformance/parser.cpp)

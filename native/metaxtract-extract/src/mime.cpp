@@ -20,10 +20,15 @@ int digit(const char c) {
 void allocate(Reader& reader, const std::size_t size) {
     if (!reader.context.budget().reserve_allocation(4ULL * size + 64)) { throw Failure{ParseStatus::Internal, "MIME allocation budget exceeded", 0}; }
 }
-std::string converted(Reader& reader, const std::span<const std::uint8_t> bytes, const std::string_view charset) {
+std::string converted(Reader& reader, const std::span<const std::uint8_t> bytes, const std::string_view charset,
+                      const std::string& prefix = {}, const std::string& packet = {}) {
+    if (!prefix.empty()) {
+        reader.decoded(prefix + "_payload", ValueKind::DecodedBytes, {bytes.begin(), bytes.end()}, packet, 3, "binary");
+    }
     auto result = decode_text(reader, bytes, charset);
+    if (!prefix.empty()) { observe_text_decoding(reader, result, prefix, packet); }
     if (!result.supported) { throw Failure{ParseStatus::Unsupported, "Unsupported MIME charset; original bytes retained", 0}; }
-    if (!result.valid) { throw Failure{ParseStatus::Malformed, "Invalid MIME text encoding", 0}; }
+    if (!result.valid) { throw Failure{ParseStatus::Malformed, result.truncated ? "Truncated MIME text encoding; bytes retained" : "Invalid MIME text encoding; bytes retained", 0}; }
     return result.value;
 }
 std::vector<std::uint8_t> percent(Reader& reader, const std::string_view input) {
@@ -135,11 +140,11 @@ std::string decode_header_words(Reader& reader, const std::string_view input, co
         }
         const auto encoded = input.substr(encoding_end + 1, end - encoding_end - 1);
         const auto mode = input[charset_end + 1];
+        reader.decoded("encoded_word_charset", ValueKind::DecodedBytes, std::string(charset), packet, 3, "ASCII");
         const auto bytes = mode == 'b' || mode == 'B' ? decode_base64(reader, encoded) :
             mode == 'q' || mode == 'Q' ? decode_quoted_printable(reader, encoded, true) :
             throw Failure{ParseStatus::Malformed, "Unknown RFC2047 word encoding", 0};
-        reader.decoded("encoded_word_charset", ValueKind::DecodedBytes, std::string(charset), packet, 3, "ASCII");
-        output += converted(reader, bytes, charset);
+        output += converted(reader, bytes, charset, "encoded_word", packet);
         at = end + 2; previous_word = true;
     }
     return output;
@@ -288,6 +293,6 @@ std::string parameter_value(Reader& reader, const MimeType& type, const std::str
     }
     reader.decoded("parameter_charset", ValueKind::DecodedBytes, charset, packet, 3, "ASCII");
     reader.decoded("parameter_language", ValueKind::DecodedBytes, language, packet, 3, "ASCII");
-    return converted(reader, bytes, charset);
+    return converted(reader, bytes, charset, "parameter", packet);
 }
 }

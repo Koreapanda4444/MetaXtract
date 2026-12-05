@@ -443,15 +443,21 @@
       "fields": {}
     },
     {
-      "name": "mime-unsupported-body-charset-keeps-payload",
+      "name": "mime-cp949-body-charset-keeps-payload-and-decodes",
       "parser": "email.mime",
       "base64": "U3ViamVjdDogQ1A5NDkNCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD1rc19jXzU2MDEtMTk4Nw0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNCnNLRXg=",
       "read_max": 33554432,
       "observation_max": 100000,
-      "status": "UnsupportedParser",
+      "status": "OK",
       "fields": {
         "body_payload": [
           "b0a131"
+        ],
+        "body_text": [
+          "eab08031"
+        ],
+        "body_decode_status": [
+          "636f6d706c657465"
         ]
       }
     },

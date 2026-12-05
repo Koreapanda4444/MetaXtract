@@ -25,10 +25,18 @@ std::string property_label(const std::span<const std::uint8_t> guid, const std::
 }
 void emit_text(Reader& reader, const std::string& key, const std::span<const std::uint8_t> bytes,
                const std::uint32_t page, const std::string& packet) {
-    auto text = decode_text(reader, bytes, std::to_string(page));
+    reader.decoded(key + "_bytes", ValueKind::DecodedBytes, {bytes.begin(), bytes.end()}, packet, 3, "binary");
+    reader.derived(key + "_code_page", page);
+    // Decode string content separately from its NUL terminator so a final DBCS
+    // lead byte is reported as truncated instead of consuming the terminator.
+    auto content = bytes;
+    if ((page == 1200 || page == 1201) && content.size() >= 2 && content[content.size() - 1] == 0 && content[content.size() - 2] == 0) {
+        content = content.first(content.size() - 2);
+    } else if (page != 1200 && page != 1201 && !content.empty() && content.back() == 0) { content = content.first(content.size() - 1); }
+    auto text = decode_text(reader, content, std::to_string(page));
+    observe_text_decoding(reader, text, key, packet);
     if (!text.supported) { throw Failure{ParseStatus::Unsupported, "Property code page is unsupported; original bytes retained", 0}; }
-    if (!text.valid) { throw Failure{ParseStatus::Malformed, "Invalid property string encoding", 0}; }
-    if (!text.value.empty() && text.value.back() == '\0') { text.value.pop_back(); }
+    if (!text.valid) { throw Failure{ParseStatus::Malformed, text.truncated ? "Truncated property string encoding; bytes retained" : "Invalid property string encoding; bytes retained", 0}; }
     reader.decoded(key, ValueKind::Text, std::move(text.value), packet);
 }
 

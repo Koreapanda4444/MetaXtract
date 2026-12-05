@@ -291,8 +291,9 @@ class Email final {
             if (charset.empty()) { charset = "us-ascii"; }
             extracted.decoded("body_charset", ValueKind::DecodedBytes, charset, body_packet, 3, "ASCII");
             const auto text = decode_text(extracted, payload, charset);
+            observe_text_decoding(extracted, text, "body", body_packet);
             if (!text.supported) { throw Failure{ParseStatus::Unsupported, "Unsupported body charset; decoded bytes retained", 0}; }
-            if (!text.valid) { throw Failure{ParseStatus::Malformed, "Invalid body character encoding; decoded bytes retained", 0}; }
+            if (!text.valid) { throw Failure{ParseStatus::Malformed, text.truncated ? "Truncated body character encoding; decoded bytes retained" : "Invalid body character encoding; decoded bytes retained", 0}; }
             extracted.decoded("body_text", ValueKind::Text, text.value, body_packet);
         } else if (type.token == "application/pkcs7-mime" || type.token == "application/x-pkcs7-mime" ||
                    type.token == "application/pkcs7-signature" || type.token == "application/pgp-encrypted" || type.token == "application/pgp-signature") {
