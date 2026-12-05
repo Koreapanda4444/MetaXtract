@@ -33,6 +33,11 @@ results and reports `external_asset_required` for its asset binding. Selecting a
 unrelated original produces an independent binding failure; it does not invalidate
 an otherwise matching claim signature.
 
+The request's `max_wall_time_ms` is one cooperative budget for snapshot/hash work,
+policy loading, native assessment and final source rechecks. Native work receives
+only its remaining allowance; an expired budget stops before saving an assessment.
+A zero time budget is rejected before accessing the selected sources.
+
 The assessment reads immutable private snapshots. It records SHA-256 and native
 file identity, then reopens and hashes the selected originals again before saving.
 A changed source or cancellation prevents publication of the assessment. Cancel is

@@ -3,7 +3,7 @@
 use crate::core::c2pa::{BoundedInput, C2paTrustPolicy, ParserLimits, inspect_c2pa_association};
 use crate::{
     analysis,
-    core::scan::{FileStamp, NativePath, ScanControl, ScanRoot, SymlinkPolicy},
+    core::scan::{ExecutionContext, FileStamp, NativePath, ScanControl, ScanRoot, SymlinkPolicy},
     schema::*,
     storage::{CaseWorkspace, ScanStatus},
 };
@@ -67,9 +67,10 @@ struct Snapshot {
 fn digest_file(
     file: &mut File,
     limit: u64,
-    control: &ScanControl,
+    control: &ExecutionContext,
     mut destination: Option<&mut File>,
 ) -> io::Result<(Vec<u8>, u64)> {
+    control.checkpoint()?;
     file.seek(SeekFrom::Start(0))?;
     let mut hasher = Sha256::new();
     let mut total = 0u64;
@@ -93,7 +94,12 @@ fn digest_file(
     }
     Ok((hasher.finalize().to_vec(), total))
 }
-fn snapshot(path: &Path, role: &str, limit: u64, control: &ScanControl) -> io::Result<Snapshot> {
+fn snapshot(
+    path: &Path,
+    role: &str,
+    limit: u64,
+    control: &ExecutionContext,
+) -> io::Result<Snapshot> {
     control.checkpoint()?;
     let root = ScanRoot::open(path, SymlinkPolicy::Skip)?;
     if !root.is_single_file() {
@@ -149,7 +155,7 @@ fn snapshot(path: &Path, role: &str, limit: u64, control: &ScanControl) -> io::R
         digest,
     })
 }
-fn unchanged(snapshot: &Snapshot, limit: u64, control: &ScanControl) -> io::Result<()> {
+fn unchanged(snapshot: &Snapshot, limit: u64, control: &ExecutionContext) -> io::Result<()> {
     control.checkpoint()?;
     // Reopen the explicitly selected pathname as well as the original capability.
     // This catches pathname replacement, source mutation and same-size edits.
@@ -174,7 +180,7 @@ fn unchanged(snapshot: &Snapshot, limit: u64, control: &ScanControl) -> io::Resu
 }
 fn policy(
     request: &C2paRequest,
-    control: &ScanControl,
+    control: &ExecutionContext,
 ) -> io::Result<Option<(C2paTrustPolicy, Snapshot)>> {
     if request.trust_pem.is_none()
         && request.policy_id.is_none()
@@ -291,6 +297,13 @@ pub fn assess_and_store(
     control: ScanControl,
 ) -> io::Result<C2paAssessment> {
     control.checkpoint()?;
+    if request.limits.max_wall_time_ms == 0 {
+        return Err(invalid(
+            "C2PA assessment requires a positive wall-time budget",
+        ));
+    }
+    let control = control.context(u64::from(request.limits.max_wall_time_ms));
+    control.checkpoint()?;
     let limit = request.limits.max_source_bytes.min(1024 * 1024 * 1024);
     let manifest = snapshot(&request.manifest, "selected-manifest", limit, &control)?;
     let original = request
@@ -315,11 +328,18 @@ pub fn assess_and_store(
             .map_err(io::Error::other)
         })
         .transpose()?;
+    // Snapshotting, policy loading, native verification and final source checks
+    // share one deadline. Native work receives only the remaining allowance.
+    control.checkpoint()?;
+    let mut limits = request.limits;
+    limits.max_wall_time_ms = u32::try_from(control.remaining_ms().max(1))
+        .unwrap_or(u32::MAX)
+        .min(limits.max_wall_time_ms);
     let extracted = inspect_c2pa_association(
         &input,
         asset.as_ref(),
         policy.as_ref().map(|(policy, _)| policy),
-        request.limits,
+        limits,
     )
     .map_err(io::Error::other)?;
     control.checkpoint()?;
@@ -433,6 +453,54 @@ pub fn assess_and_store(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_assessment_deadline_rejects_before_source_access_or_case_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let case =
+            CaseWorkspace::create(directory.path().join("budget.mxcase"), "Budget regression")
+                .unwrap();
+        let revision = case.info().unwrap().revision;
+        let mut request = C2paRequest::new(directory.path().join("absent.c2pa"));
+        request.limits.max_wall_time_ms = 0;
+        let error = assess_and_store(&case, &request, ScanControl::new()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(case.info().unwrap().revision, revision);
+    }
+    #[test]
+    fn expired_shared_deadline_stops_snapshot_hash_and_final_source_checks() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("source.c2pa");
+        std::fs::write(&path, b"unchanged source bytes").unwrap();
+        let control = ScanControl::new();
+        let source = snapshot(&path, "selected-manifest", 65536, &control.context(30_000)).unwrap();
+        let expired = control.context(0);
+        assert_eq!(
+            snapshot(
+                &directory.path().join("absent.c2pa"),
+                "selected-manifest",
+                65536,
+                &expired
+            )
+            .err()
+            .unwrap()
+            .kind(),
+            io::ErrorKind::TimedOut
+        );
+        let mut file = File::open(&path).unwrap();
+        file.seek(SeekFrom::Start(3)).unwrap();
+        assert_eq!(
+            digest_file(&mut file, 65536, &expired, None)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::TimedOut
+        );
+        assert_eq!(file.stream_position().unwrap(), 3);
+        assert_eq!(
+            unchanged(&source, 65536, &expired).unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"unchanged source bytes");
+    }
     fn fixture() -> serde_json::Value {
         serde_json::from_str(include_str!(
             "../../../conformance/corpus/native-c2pa-expanded.json"
@@ -524,7 +592,7 @@ mod tests {
             io::ErrorKind::Interrupted
         );
         assert_eq!(case.info().unwrap().revision, revision);
-        let control = ScanControl::new();
+        let control = ScanControl::new().context(30_000);
         let source = snapshot(&path, "selected-manifest", 65536, &control).unwrap();
         std::fs::write(&path, b"source after mutation!").unwrap();
         assert!(unchanged(&source, 65536, &control).is_err());
