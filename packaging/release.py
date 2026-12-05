@@ -131,7 +131,7 @@ def main() -> None:
     checksums.write_text(''.join(digest(p) + '  ' + p.name + '\n' for p in assets), encoding='ascii')
     expected = assets + [p.with_name(p.name + '.sha256') for p in assets] + [checksums]
     body = directory / 'notes.md'
-    notes = Path('docs/release-0.3.0.md').read_text(encoding='utf-8').replace('(security-review.md)', f'(https://github.com/{repository}/blob/{revision}/docs/security-review.md)')
+    notes = Path(f'docs/release-{version}.md').read_text(encoding='utf-8').replace('(security-review.md)', f'(https://github.com/{repository}/blob/{revision}/docs/security-review.md)')
     body.write_text(notes + '\n\n'
                     + '\n'.join('`' + r['target'] + '`: Windows=' + r['windows_signing'] + ', macOS=' + r['macos_signing'] + ', notarization=' + r['notarization'] for r in signing)
                     + f'\n\nCommit: `{revision}`\n\nVerified CI: https://github.com/{repository}/actions/runs/{run_id}\n', encoding='utf-8')
