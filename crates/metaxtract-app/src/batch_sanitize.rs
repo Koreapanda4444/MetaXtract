@@ -976,13 +976,32 @@ mod tests {
     }
     #[test]
     fn collision_numbering_duplicates_and_existing_files_are_preserved() {
+        collision_case(false);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn collision_numbering_resolves_parent_directory_aliases() {
+        collision_case(true);
+    }
+    fn collision_case(with_parent_alias: bool) {
         let temp = tempfile::tempdir().unwrap();
         let input = temp.path().join("photo.png");
         fs::write(&input, b"original").unwrap();
         let out = temp.path().join("out");
         fs::create_dir(&out).unwrap();
         fs::write(out.join("photo-sanitized.png"), b"keep").unwrap();
-        let mut request = BatchRequest::new(temp.path().join("job"), out.clone());
+        let requested_out = out.clone();
+        #[cfg(unix)]
+        let requested_out = if with_parent_alias {
+            let alias = temp.path().join("directory-alias");
+            std::os::unix::fs::symlink(temp.path(), &alias).unwrap();
+            alias.join("out")
+        } else {
+            requested_out
+        };
+        #[cfg(not(unix))]
+        let _ = with_parent_alias;
+        let mut request = BatchRequest::new(temp.path().join("job"), requested_out);
         request.sources = vec![BatchSource::file(&input), BatchSource::file(&input)];
         let job = BatchJob::create(request).unwrap();
         assert_eq!(
@@ -992,7 +1011,7 @@ mod tests {
                 .unwrap()
                 .to_path()
                 .unwrap(),
-            out.join("photo-sanitized-2.png")
+            out.canonicalize().unwrap().join("photo-sanitized-2.png")
         );
         assert_eq!(job.manifest.items[1].state, ItemState::Skipped);
         assert_eq!(fs::read(out.join("photo-sanitized.png")).unwrap(), b"keep");
