@@ -20,5 +20,8 @@ zeroize.workspace = true
 [build-dependencies]
 sha2.workspace = true
 
+[features]
+conformance = ["metaxtract-native/conformance"]
+
 [lib]
 path = "src/lib.rs"

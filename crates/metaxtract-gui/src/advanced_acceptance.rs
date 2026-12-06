@@ -946,42 +946,4 @@ mod tests {
                     && matches!(o.value, RawValue::Unsigned(2) | RawValue::Signed(2)))
         );
     }
-    #[test]
-    fn bundled_small_c2pa_fixture_verifies_against_its_explicit_asset() {
-        let directory = tempfile::tempdir().unwrap();
-        let fixture: Value = serde_json::from_str(include_str!(
-            "../../../conformance/corpus/gui-c2pa-standalone.json"
-        ))
-        .unwrap();
-        let manifest = directory.path().join("selected.c2pa");
-        let asset = directory.path().join("selected.bin");
-        std::fs::write(
-            &manifest,
-            decode(fixture["base64"].as_str().unwrap()).unwrap(),
-        )
-        .unwrap();
-        std::fs::write(
-            &asset,
-            decode(fixture["external_asset_base64"].as_str().unwrap()).unwrap(),
-        )
-        .unwrap();
-        let case = app::storage::CaseWorkspace::create(
-            directory.path().join("acceptance.mxcase"),
-            "Synthetic C2PA acceptance",
-        )
-        .unwrap();
-        let mut request = app::c2pa::C2paRequest::new(manifest);
-        request.original = Some(asset);
-        let assessment =
-            app::c2pa::assess_and_store(&case, &request, app::core::scan::ScanControl::new())
-                .unwrap();
-        assert_eq!(
-            assessment.reports[0].content_binding,
-            "valid_for_supported_asset_ranges"
-        );
-        assert_eq!(
-            assessment.reports[0].certificate_trust,
-            "unknown_no_C2PA_trust_policy"
-        );
-    }
 }

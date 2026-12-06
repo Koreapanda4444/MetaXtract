@@ -2,7 +2,7 @@
 fn main() {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     if arguments.len() != 2 || arguments[0] != "--protocol=1" {
-        eprintln!("MetaXtract internal parser worker; launch through the scanner.");
+        eprintln!("MetaXtract internal parser worker; launch through the application.");
         std::process::exit(2);
     }
     if let Err(error) =

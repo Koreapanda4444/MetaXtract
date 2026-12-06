@@ -716,6 +716,8 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
                 if not checked["certificate_trust"].startswith("unknown") or sha(path) != original_hash:
                     raise ValueError("C2PA checks changed the source or incorrectly implied signer trust")
                 completed += 1
+            from c2pa_worker_cli import regression as c2pa_worker_regression
+            completed += c2pa_worker_regression(invoke, root)
             for signed_case in _read_json(ROOT / "conformance/corpus/native-pdf-crypto.json")["cases"]:
                 signed_pdf = root / (signed_case["name"] + ".pdf")
                 signed_pdf.write_bytes(base64.b64decode(signed_case["base64"]))

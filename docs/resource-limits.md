@@ -63,6 +63,14 @@ permits more expansion while retaining the other defaults. The desktop currently
 
 See the [boundary contract](ffi.md) and [conformance guide](../conformance/README.md).
 
+Explicit C2PA assessments use this same process-memory/result policy and pipe
+supervisor. Their parser limits remain unchanged (30 seconds by default), with
+one parent deadline covering preparation, worker startup, evaluation and final
+original rechecks. Certificate PEM captures are limited to 4 MiB/64 anchors;
+control requests remain 2 MiB and retained stderr 16 KiB. The parent drains both
+pipes concurrently and terminates/reaps an active worker on cancellation or
+timeout. No failed or unrelated response is published to the case.
+
 ## Scanner policy
 
 Default scan policy uses up to four worker threads, an eight-entry queue, a sixteen-file cost

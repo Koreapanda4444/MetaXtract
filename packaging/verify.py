@@ -412,12 +412,24 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
         worker = app / new["executables"]["worker"]
         hidden = worker.with_name(worker.name + ".held")
         worker.rename(hidden)
+        c2pa_missing_worker_refused = False
         try:
             # Deliberately bypass the inventory guard to exercise the actual product error.
             result = subprocess.run([str(app / new["executables"]["cli"]), "inspect", str(evidence)],
                                     cwd=root, env=env, capture_output=True, timeout=60)
             if result.returncode == 0:
                 raise ValueError("product silently replaced a missing bundled worker")
+            if gui and new.get("executables", {}).get("launcher", sys.platform == "darwin"):
+                manifest = root / "Desktop workflow verification/acceptance-credentials-secret.c2pa"
+                if not manifest.is_file():
+                    raise ValueError("C2PA desktop acceptance input is missing")
+                c2pa = subprocess.run([str(app / new["executables"]["cli"]), "c2pa", "verify", str(manifest), "--case", str(case)],
+                                      cwd=root, env=env, capture_output=True, timeout=60)
+                if c2pa.returncode == 0:
+                    raise ValueError("C2PA silently replaced a missing bundled worker")
+                c2pa_missing_worker_refused = True
+                if digest(case) != saved:
+                    raise ValueError("failed C2PA worker startup changed the case")
         finally:
             hidden.rename(worker)
         remove(app)
@@ -429,6 +441,7 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
                 "previous_commit": old["git_commit"], "upgrade_kind": "previous-package" if previous else "reinstall",
                 "installation": True, "upgrade": True, "rollback": True, "schema_five_migration": True,
                 "future_schema_refused": True, "unowned_files_retained": True, "removal": True,
+                "c2pa_missing_worker_refused": c2pa_missing_worker_refused,
                 "desktop_smoke": gui, "desktop_graphics": "mesa-llvmpipe" if graphics else "system",
                 "preserved_records": 1, "decoder_rgb": preview["rgb"]}
 

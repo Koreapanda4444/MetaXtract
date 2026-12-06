@@ -19,6 +19,23 @@ use std::{
     time::Duration,
 };
 use tempfile::{NamedTempFile, TempDir};
+#[path = "worker_c2pa.rs"]
+pub(crate) mod c2pa;
+
+#[derive(Default, serde::Serialize, serde::Deserialize, PartialEq)]
+pub(super) enum Operation {
+    #[default]
+    #[serde(rename = "scan")]
+    Scan,
+    #[serde(rename = "c2pa_assessment_v1")]
+    C2pa,
+}
+#[derive(serde::Deserialize)]
+struct Dispatch {
+    #[serde(default)]
+    operation: Operation,
+}
+
 const MAGIC: &[u8; 8] = b"MXWR1\0\0\0";
 const REQUEST_LIMIT: usize = 2 * 1024 * 1024;
 const DIAGNOSTIC_LIMIT: usize = 16 * 1024;
@@ -39,6 +56,11 @@ struct Response {
     task_id: u64,
     records: Vec<ExtractionRecord>,
     error: Option<String>,
+}
+struct ProcessPolicy {
+    credential: Option<Arc<super::PdfPassword>>,
+    max_memory_bytes: u64,
+    max_wire_bytes: usize,
 }
 pub struct BundledWorker {
     path: PathBuf,
@@ -152,10 +174,60 @@ impl ExtractionBackend for BundledWorker {
                 .map(|_| captured.path().to_owned()),
         };
         let mut control = NamedTempFile::new_in(self.snapshots.path())?;
-        control
-            .as_file_mut()
-            .write_all(&codec::encode(&request, REQUEST_LIMIT)?)?;
+        let input = if self.pdf_password.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::from(input)
+        };
+        let response: Response = self.exchange(
+            &mut control,
+            &codec::encode(&request, REQUEST_LIMIT)?,
+            input,
+            ProcessPolicy {
+                credential: self.pdf_password.clone(),
+                max_memory_bytes: options.max_memory_bytes,
+                max_wire_bytes: wire_limit(options.max_result_bytes),
+            },
+            context,
+        )?;
+        if response.engine != engine_fingerprint() {
+            return Err(invalid(
+                "bundled parser engine differs; rebuild the application and metaxtract-worker together",
+            ));
+        }
+        if response.task_id != 0 {
+            return Err(invalid("worker protocol task differs"));
+        }
+        if let Some(error) = response.error {
+            return Err(io::Error::other(error));
+        }
+        validate_records(&response.records, evidence, options)?;
+        context.checkpoint()?;
+        Ok(ExtractionBatch {
+            records: response.records,
+            cache_hit: false,
+        })
+    }
+}
+
+impl BundledWorker {
+    fn exchange<R: serde::de::DeserializeOwned + Send + 'static>(
+        &self,
+        control: &mut NamedTempFile,
+        request: &[u8],
+        input: Stdio,
+        policy: ProcessPolicy,
+        context: &ExecutionContext,
+    ) -> io::Result<R> {
+        let ProcessPolicy {
+            credential,
+            max_memory_bytes,
+            max_wire_bytes: max,
+        } = policy;
+        context.checkpoint()?;
+        control.as_file_mut().write_all(request)?;
         control.as_file_mut().flush()?;
+        context.checkpoint()?;
         let mut command = Command::new(&self.path);
         #[cfg(windows)]
         {
@@ -167,11 +239,7 @@ impl ExtractionBackend for BundledWorker {
             .arg("--protocol=1")
             .arg(control.path())
             .current_dir(self.snapshots.path())
-            .stdin(if self.pdf_password.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::from(input)
-            })
+            .stdin(input)
             .stderr(Stdio::piped())
             .stdout(Stdio::piped());
         library_environment(&mut command, &self.path)?;
@@ -179,13 +247,13 @@ impl ExtractionBackend for BundledWorker {
         let mut asan = std::env::var_os("ASAN_OPTIONS").unwrap_or_default();
         asan.push(format!(
             ":hard_rss_limit_mb={}",
-            options.max_memory_bytes.div_ceil(1024 * 1024)
+            max_memory_bytes.div_ceil(1024 * 1024)
         ));
         command.env("ASAN_OPTIONS", asan);
 
         let mut child = RunningChild(command.spawn()?);
         // Only an anonymous pipe carries the credential: never argv, environment or a file.
-        let credential_writer = if let Some(password) = &self.pdf_password {
+        let credential_writer = if let Some(password) = &credential {
             let password = password.clone();
             let mut stdin = child
                 .0
@@ -211,13 +279,11 @@ impl ExtractionBackend for BundledWorker {
             .take()
             .ok_or_else(|| io::Error::other("worker stderr is missing"))?;
         let diagnostic_reader = thread::spawn(move || read_diagnostics(stderr));
-        let max =
-            (options.max_result_bytes.saturating_mul(4)).min(codec::MAX_BLOB_BYTES as u64) as usize;
         let (tx, rx) = mpsc::sync_channel(1);
         let reader = thread::spawn(move || {
-            let _ = tx.send(read_frame(stdout, max));
+            let _ = tx.send(read_frame::<R>(stdout, max));
         });
-        let result = (|| -> io::Result<Response> {
+        let result = (|| -> io::Result<R> {
             let mut response = None;
             loop {
                 context.checkpoint()?;
@@ -239,9 +305,7 @@ impl ExtractionBackend for BundledWorker {
                     if let Some(response) = response {
                         return response;
                     }
-                } else if let Err(error) =
-                    check_worker_memory(child.0.id(), options.max_memory_bytes)
-                {
+                } else if let Err(error) = check_worker_memory(child.0.id(), max_memory_bytes) {
                     // The child can exit between try_wait and the OS memory query.
                     if child.0.try_wait()?.is_none() {
                         return Err(error);
@@ -256,8 +320,8 @@ impl ExtractionBackend for BundledWorker {
         }
         let _ = reader.join();
         let diagnostics = diagnostic_reader.join().unwrap_or_default();
-        let response = result.map_err(|error| {
-            if diagnostics.is_empty() || self.pdf_password.is_some() {
+        result.map_err(|error| {
+            if diagnostics.is_empty() || credential.is_some() {
                 error
             } else {
                 io::Error::new(
@@ -265,25 +329,13 @@ impl ExtractionBackend for BundledWorker {
                     format!("{error}; worker diagnostics: {diagnostics}"),
                 )
             }
-        })?;
-        if response.engine != engine_fingerprint() {
-            return Err(invalid(
-                "bundled parser engine differs; rebuild the application and metaxtract-worker together",
-            ));
-        }
-        if response.task_id != 0 {
-            return Err(invalid("worker protocol task differs"));
-        }
-        if let Some(error) = response.error {
-            return Err(io::Error::other(error));
-        }
-        validate_records(&response.records, evidence, options)?;
-        context.checkpoint()?;
-        Ok(ExtractionBatch {
-            records: response.records,
-            cache_hit: false,
         })
     }
+}
+fn wire_limit(max_result_bytes: u64) -> usize {
+    max_result_bytes
+        .saturating_mul(4)
+        .min(codec::MAX_BLOB_BYTES as u64) as usize
 }
 fn read_diagnostics(mut input: impl Read) -> String {
     let mut retained = Vec::new();
@@ -337,7 +389,7 @@ fn library_environment(command: &mut Command, worker: &Path) -> io::Result<()> {
     }
     Ok(())
 }
-fn read_frame(mut input: impl Read, max: usize) -> io::Result<Response> {
+fn read_frame<R: serde::de::DeserializeOwned>(mut input: impl Read, max: usize) -> io::Result<R> {
     let mut header = [0_u8; 48];
     input.read_exact(&mut header)?;
     if &header[..8] != MAGIC {
@@ -361,7 +413,11 @@ fn read_frame(mut input: impl Read, max: usize) -> io::Result<Response> {
     }
     codec::decode(&data, max)
 }
-fn write_frame(mut output: impl Write, response: &Response, max: usize) -> io::Result<()> {
+fn write_frame(
+    mut output: impl Write,
+    response: &impl serde::Serialize,
+    max: usize,
+) -> io::Result<()> {
     let data = codec::encode(response, max)?;
     output.write_all(MAGIC)?;
     output.write_all(&(data.len() as u64).to_le_bytes())?;
@@ -370,11 +426,32 @@ fn write_frame(mut output: impl Write, response: &Response, max: usize) -> io::R
     output.flush()
 }
 pub fn run_bundled_worker_stdio(request_path: &Path) -> io::Result<()> {
+    run_worker(request_path, std::io::stdout().lock(), || {})
+}
+
+/// Development-only interception after native carrier parsing, while evaluation is active.
+#[cfg(feature = "conformance")]
+pub fn run_bundled_worker_for_conformance(
+    request_path: &Path,
+    output: impl Write,
+    after_carrier_parse: impl FnOnce(),
+) -> io::Result<()> {
+    run_worker(request_path, output, after_carrier_parse)
+}
+fn run_worker(
+    request_path: &Path,
+    output: impl Write,
+    after_carrier_parse: impl FnOnce(),
+) -> io::Result<()> {
     let mut request_file = File::open(request_path)?;
     let mut request_bytes = Vec::new();
     Read::by_ref(&mut request_file)
         .take((REQUEST_LIMIT + 1) as u64)
         .read_to_end(&mut request_bytes)?;
+    let dispatch: Dispatch = codec::decode(&request_bytes, REQUEST_LIMIT)?;
+    if dispatch.operation == Operation::C2pa {
+        return c2pa::run(&request_bytes, output, after_carrier_parse);
+    }
     let request: Request = codec::decode(&request_bytes, REQUEST_LIMIT)?;
     let max = (request.options.max_result_bytes.saturating_mul(4)).min(codec::MAX_BLOB_BYTES as u64)
         as usize;
@@ -411,7 +488,7 @@ pub fn run_bundled_worker_stdio(request_path: &Path) -> io::Result<()> {
             error: Some(error.to_string()),
         },
     };
-    write_frame(std::io::stdout().lock(), &response, max)
+    write_frame(output, &response, max)
 }
 fn stdin_file() -> io::Result<File> {
     #[cfg(unix)]

@@ -32,6 +32,61 @@ pub struct C2paTrustPolicy {
     pub anchors_der: Vec<Vec<u8>>,
     pub evaluation_time_unix: i64,
 }
+impl C2paTrustPolicy {
+    /// Bounded certificate-only PEM preparation, performed inside the worker.
+    pub fn from_pem(id: String, evaluation_time_unix: i64, bytes: &[u8]) -> std::io::Result<Self> {
+        let invalid = |message| std::io::Error::new(std::io::ErrorKind::InvalidInput, message);
+        if id.is_empty()
+            || id.len() > 256
+            || id.chars().any(char::is_control)
+            || evaluation_time_unix < 0
+        {
+            return Err(invalid(
+                "Invalid explicit C2PA policy ID or evaluation time",
+            ));
+        }
+        if bytes.len() > 4 * 1024 * 1024 {
+            return Err(invalid("Trust anchor PEM exceeds 4 MiB"));
+        }
+        let mut rest = std::str::from_utf8(bytes)
+            .map_err(|_| invalid("Trust anchors must contain certificate PEM blocks"))?
+            .trim();
+        let mut count = 0;
+        while !rest.is_empty() {
+            rest = rest
+                .strip_prefix("-----BEGIN CERTIFICATE-----")
+                .ok_or_else(|| invalid("Trust anchors must contain only certificate PEM blocks"))?;
+            let end = rest
+                .find("-----END CERTIFICATE-----")
+                .ok_or_else(|| invalid("Unterminated trust anchor PEM block"))?;
+            rest = rest[end + "-----END CERTIFICATE-----".len()..].trim();
+            count += 1;
+            if count > 64 {
+                return Err(invalid("At most 64 explicit trust anchors are supported"));
+            }
+        }
+        if count == 0 {
+            return Err(invalid("The explicit trust anchor file is empty"));
+        }
+        let certificates = X509::stack_from_pem(bytes)
+            .map_err(|_| invalid("Malformed explicit trust anchor PEM"))?;
+        if certificates.len() != count {
+            return Err(invalid("Malformed explicit trust anchor PEM"));
+        }
+        let anchors_der = certificates
+            .iter()
+            .map(|cert| cert.to_der().map_err(std::io::Error::other))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        if anchors_der.iter().any(|der| der.len() > 65536) {
+            return Err(invalid("Trust anchor certificate exceeds 64 KiB"));
+        }
+        Ok(Self {
+            id,
+            anchors_der,
+            evaluation_time_unix,
+        })
+    }
+}
 #[derive(Default)]
 pub struct C2paVerificationOptions<'a> {
     pub external_asset: Option<&'a BoundedInput>,
@@ -45,8 +100,29 @@ pub fn inspect_c2pa_association(
     policy: Option<&C2paTrustPolicy>,
     limits: ParserLimits,
 ) -> Result<ExtractionResult, crate::NativeError> {
+    inspect_association(manifest, asset, policy, limits, || {})
+}
+/// Development-only stop point after actual carrier parsing, before cryptographic evaluation.
+#[cfg(feature = "conformance")]
+pub fn inspect_c2pa_association_for_conformance(
+    manifest: &BoundedInput,
+    asset: Option<&BoundedInput>,
+    policy: Option<&C2paTrustPolicy>,
+    limits: ParserLimits,
+    after_carrier_parse: impl FnOnce(),
+) -> Result<ExtractionResult, crate::NativeError> {
+    inspect_association(manifest, asset, policy, limits, after_carrier_parse)
+}
+fn inspect_association(
+    manifest: &BoundedInput,
+    asset: Option<&BoundedInput>,
+    policy: Option<&C2paTrustPolicy>,
+    limits: ParserLimits,
+    after_carrier_parse: impl FnOnce(),
+) -> Result<ExtractionResult, crate::NativeError> {
     let started = Instant::now();
     let mut result = crate::extract_parser(manifest, "c2pa.manifest", limits)?;
+    after_carrier_parse();
     let mut remaining = limits;
     remaining.max_wall_time_ms = limits
         .max_wall_time_ms

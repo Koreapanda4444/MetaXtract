@@ -33,19 +33,35 @@ results and reports `external_asset_required` for its asset binding. Selecting a
 unrelated original produces an independent binding failure; it does not invalidate
 an otherwise matching claim signature.
 
-The request's `max_wall_time_ms` is one cooperative budget for snapshot/hash work,
-policy loading, native assessment and final source rechecks. Native work receives
-only its remaining allowance; an expired budget stops before saving an assessment.
-A zero time budget is rejected before accessing the selected sources.
+The request's `max_wall_time_ms` is one parent-owned deadline for snapshot/hash
+work, policy preparation, worker startup, native assessment and final source
+rechecks. Worker creation and internal phase transitions do not restart it. A
+zero time budget is rejected before accessing the selected sources.
 
-The assessment reads immutable private snapshots. It records SHA-256 and native
-file identity, then reopens and hashes the selected originals again before saving.
-A changed source or cancellation prevents publication of the assessment. Cancel is
-checked during streaming snapshot/hash work and before saving; an active bounded
-native parsing or cryptographic phase may finish first. The selected originals are
-never written. Completed assessments are stored as a new case scan, with canonical
-observations, source descriptors and an association receipt. GUI, CLI and reports
-consume the same `analysis::c2pa::extract` projection.
+GUI and CLI use the same application entry point. The application opens originals
+read-only and creates immutable snapshots in a private directory. The adjacent
+`metaxtract-worker` receives only those captures and the explicit policy metadata;
+carrier parsing, certificate PEM decoding and cryptographic assessment run there.
+It uses the scanner's existing process supervisor, platform memory limits, bounded
+checksummed frames and concurrent stdout/stderr readers. There is no in-process
+fallback when the worker is unavailable or fails. Keep application and worker
+from the same installed bundle.
+
+The parent checks cancellation and the original deadline while the worker is
+active, terminates and reaps it on cancellation/timeout/failure, and joins its pipe
+readers. Streaming snapshot/hash work remains cooperative. A response must have
+the expected engine, operation, unique request ID, request digest and source
+identity; truncated, corrupted, oversized or unrelated responses are rejected.
+The application reopens and hashes the originals again before case publication.
+A changed source, failed process or rejected response creates no completed
+assessment or case audit change. Private captures and request files are removed.
+Existing meaningful partial parser observations keep their partial status; an
+incomplete transport response is never treated as a partial assessment.
+
+Completed assessments retain the existing canonical records, source descriptors
+and association receipt. GUI, CLI and reports still consume the same
+`analysis::c2pa::extract` projection. Format support, algorithms, explicit trust
+policy semantics and unverified states are unchanged.
 
 ## Independent results
 
@@ -132,8 +148,18 @@ normal/tampered claim/assertion/asset cases. `native-c2pa-expanded.json` adds ex
 correct/wrong/missing originals, absent policy, valid/expired/damaged/malformed
 anchors, broken local ingredient references and synthetic MP4/MOV/HEIF v3 bindings
 with tampered media. Native tests verify every expected assessment independently;
-application tests check stored/reloaded projection equality, original hashes,
-cancellation and source mutation.
+application process tests check stored/reloaded projection equality and original
+hashes. Run `cargo test -p metaxtract-app --test c2pa_worker --locked` for the
+controlled-worker suite: after actual carrier parsing, test-only interception can
+wait indefinitely or exit with code 73; the parent must cancel/timeout, kill and
+reap it. Other cases inject truncated, checksum-invalid, malformed, oversized,
+wrong-request/engine/source responses and stderr/stdout flooding. Tests check case
+and audit preservation, private-file removal, source mutation refusal and a
+previously spent parent deadline. The deliberate nonzero exit is a test fault,
+not a reproduced parser vulnerability. Public CLI regressions and installed GUI
+acceptance additionally exercise the ordinary bundled worker; installed-package
+checks hide the worker and require explicit C2PA evaluation to fail without
+changing the case.
 
 Independently signed detached v3 manifests additionally bind all three unchanged real
 media captures successfully; the captures themselves are not re-signed or modified.

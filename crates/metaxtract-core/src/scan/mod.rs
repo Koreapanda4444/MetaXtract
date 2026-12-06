@@ -10,6 +10,8 @@ mod checkpoint;
 mod credentials;
 mod worker;
 pub use credentials::PdfPassword;
+#[cfg(feature = "conformance")]
+pub use worker::run_bundled_worker_for_conformance;
 pub use worker::{BundledWorker, run_bundled_worker_stdio, scan_local};
 mod storage;
 pub use storage::{ScanCheckpoint, ScanStore, TaskRow, TaskState};

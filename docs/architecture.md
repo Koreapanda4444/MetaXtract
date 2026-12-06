@@ -92,6 +92,15 @@ callers should use `BundledWorker`, optionally wrapped by `CachedExtractor`. The
 only bounded, checksummed typed data and handles; it invokes no external metadata program.
 Installed bundles must include the reviewed native libraries alongside the executable or in `lib/`.
 
+Explicit C2PA association follows the same boundary: the application captures the
+selected manifest/original/anchor files, `BundledWorker::assess_c2pa` uses the shared
+process supervisor, and the worker parses/verifies those private captures. Only
+the application rechecks originals and stores a successful assessment. The
+`c2pa_assessment_v1` operation adds request-ID/digest and source binding to the
+existing bounded frame protocol; legacy scan requests remain recognized. An
+engine/protocol mismatch, missing worker, timeout, cancellation or malformed reply
+is an error, with no direct native fallback or case-format migration.
+
 `ScanStore::scan` commits tasks and records incrementally. `resume` uses a fresh `ScanControl`,
 requeues unfinished tasks and rejects a different root or engine/backend fingerprint. Completed
 records survive a crash. Pending evidence that changed is recorded as unstable rather than mixed

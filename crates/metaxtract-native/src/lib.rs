@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
 
 mod c2pa_verification;
+#[cfg(feature = "conformance")]
+pub use c2pa_verification::inspect_c2pa_association_for_conformance;
 mod detection;
 mod extraction;
 mod pdf_certificates;
