@@ -17,7 +17,7 @@ def sha(path: Path) -> str:
 def regression(invoke, directory: Path) -> int:
     root = directory / "c2pa-worker-cli"
     root.mkdir()
-    fixture = json.loads((ROOT / "conformance/corpus/gui-c2pa-standalone.json").read_text())
+    fixture = json.loads((ROOT / "conformance/corpus/gui-c2pa-standalone.json").read_text(encoding="utf-8"))
     manifest, original, wrong = root / "selected.c2pa", root / "original.bin", root / "wrong.bin"
     manifest.write_bytes(base64.b64decode(fixture["base64"]))
     original.write_bytes(base64.b64decode(fixture["external_asset_base64"]))
@@ -40,7 +40,7 @@ def regression(invoke, directory: Path) -> int:
         stored = invoke("analyze", case, assessment["scan_id"], "--view", "c2pa")
         assert stored == assessment["reports"]
         count += 1
-    expanded = json.loads((ROOT / "conformance/corpus/native-c2pa-expanded.json").read_text())["cases"][0]
+    expanded = json.loads((ROOT / "conformance/corpus/native-c2pa-expanded.json").read_text(encoding="utf-8"))["cases"][0]
     manifest.write_bytes(base64.b64decode(expanded["base64"]))
     original.write_bytes(base64.b64decode(expanded["external_asset_base64"]))
     before = {path: sha(path) for path in sources}
@@ -62,7 +62,7 @@ def regression(invoke, directory: Path) -> int:
         if not damaged:
             output = root / "report.json"
             invoke("report", case, assessment["scan_id"], output, "--format", "json", "--language", "en")
-            exported = json.loads(output.read_text())
+            exported = json.loads(output.read_text(encoding="utf-8"))
             assert exported["advanced_verification"]
             text = json.dumps(exported["advanced_verification"])
             assert report["signature_integrity"] in text and report["content_binding"] in text
