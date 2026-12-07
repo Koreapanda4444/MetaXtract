@@ -163,6 +163,27 @@ impl CaseWorkspace {
     pub fn info(&self) -> Result<CaseInfo> {
         self.lock()?.query_row("SELECT case_id,title,notes,created_ms,updated_ms,revision FROM case_info WHERE singleton=1",[],|r|Ok(CaseInfo{case_id:r.get(0)?,title:r.get(1)?,notes:r.get(2)?,created_ms:r.get(3)?,updated_ms:r.get(4)?,revision:r.get(5)?})).map_err(db)
     }
+    /// Connection-local change counter. Keep the same read connection alive when
+    /// comparing tokens; reopening a connection starts a different counter.
+    pub fn data_version(&self) -> Result<u64> {
+        self.lock()?
+            .query_row("PRAGMA data_version", [], |r| r.get(0))
+            .map_err(db)
+    }
+    pub fn set_read_cache_budget(&self, bytes: usize) -> Result<()> {
+        if self.access != AccessMode::ReadOnly || bytes < 16 * 1024 {
+            return Err(invalid(
+                "cache budgets require an isolated read-only case connection",
+            ));
+        }
+        self.lock()?
+            .pragma_update(
+                None,
+                "cache_size",
+                -((bytes / 1024).min(i32::MAX as usize) as i32),
+            )
+            .map_err(db)
+    }
     pub fn with_actor(mut self, actor: &str) -> Result<Self> {
         text(actor, 1024, false)?;
         self.actor = actor.into();

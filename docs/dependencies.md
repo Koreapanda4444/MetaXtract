@@ -1,5 +1,10 @@
 # Dependency policy
 
+Scoped analysis jobs enable the existing pinned rusqlite 0.41.0 `hooks` feature
+for cancellable SQLite progress callbacks. This adds no library or runtime program;
+the existing MIT/Apache-2.0 license notices and three-platform SQLite build remain
+unchanged. Jobs use private disk indexes and bounded per-connection page caches.
+
 The desktop directly reuses egui's already locked `ab_glyph` 0.2.32 (Apache-2.0)
 to validate installed font faces and Hangul coverage before selecting a fallback.
 Its upstream LICENSE and pure-Rust parser were reviewed; it is already distributed

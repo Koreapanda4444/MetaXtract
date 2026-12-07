@@ -121,7 +121,7 @@ pub struct InvestigationReport {
     pub comparison: Option<diff::ScanDiff>,
     pub limitations: Vec<String>,
 }
-fn prepare(
+pub(crate) fn prepare(
     mut record: ExtractionRecord,
     limits: AnalysisLimits,
 ) -> io::Result<(

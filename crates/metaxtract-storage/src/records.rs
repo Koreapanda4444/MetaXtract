@@ -68,14 +68,43 @@ impl CaseWorkspace {
         })
     }
     pub fn record(&self, id: i64) -> Result<Option<ExtractionRecord>> {
+        self.record_bounded(id, codec::MAX_RECORD_BYTES)
+    }
+    /// Inspect length inside SQLite before copying/decoding the stored blob.
+    /// The limit does not replace the existing checksum and schema validation.
+    pub fn record_bounded(&self, id: i64, max_bytes: usize) -> Result<Option<ExtractionRecord>> {
         // Release the connection before checksumming and decoding a large payload.
         let row: Option<(Vec<u8>, Vec<u8>)> = self
             .lock()?
-            .prepare_cached("SELECT data,digest FROM records WHERE id=?1")
+            .prepare_cached("SELECT CASE WHEN length(data)<=?2 THEN data ELSE NULL END,digest,length(data) FROM records WHERE id=?1")
             .map_err(db)?
-            .query_row(params![id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row(params![id, max_bytes.min(codec::MAX_RECORD_BYTES) as i64], |r| {
+                if r.get::<_, u64>(2)? > max_bytes.min(codec::MAX_RECORD_BYTES) as u64 {
+                    return Err(rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Blob,
+                        Box::new(std::io::Error::new(
+                            std::io::ErrorKind::OutOfMemory,
+                            "record exceeds the caller's resident input budget",
+                        )),
+                    ));
+                }
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .optional()
-            .map_err(db)?;
+            .map_err(|error| match error {
+                rusqlite::Error::FromSqlConversionFailure(_, _, ref cause)
+                    if cause
+                        .downcast_ref::<std::io::Error>()
+                        .is_some_and(|e| e.kind() == std::io::ErrorKind::OutOfMemory) =>
+                {
+                    std::io::Error::new(
+                        std::io::ErrorKind::OutOfMemory,
+                        "record exceeds the caller's resident input budget",
+                    )
+                }
+                other => db(other),
+            })?;
         row.map(|(data, digest)| {
             if data.len() > codec::MAX_RECORD_BYTES || Sha256::digest(&data).as_slice() != digest {
                 return Err(invalid("case record checksum mismatch"));
