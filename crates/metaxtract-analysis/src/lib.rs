@@ -19,6 +19,7 @@ pub mod provenance;
 pub mod redaction;
 pub mod relationships;
 pub mod reporting;
+pub mod scoped;
 pub mod search;
 pub mod timestamp;
 pub mod validation;
@@ -138,7 +139,7 @@ impl<W> LimitedWriter<W> {
 impl<W: io::Write> io::Write for LimitedWriter<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if bytes.len() > self.remaining {
-            return Err(invalid("analysis byte budget exceeded"));
+            return Err(crate::jobs::limited("analysis byte budget exceeded"));
         }
         let n = self.inner.write(bytes)?;
         self.remaining -= n;

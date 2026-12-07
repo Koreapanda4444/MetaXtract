@@ -199,3 +199,20 @@ let receipt = metaxtract_analysis::reporting::write_report(
     None, Default::default(),
 )?;
 ```
+
+## Scoped analysis jobs
+
+The Rust `analysis::scoped` API runs timeline, findings and recorded-hash duplicate
+analyses independently. A request fixes the case identity, revision, audit anchor,
+scan, query and relevant options. Results live in private SQLite indexes with
+bounded pages; duplicate group membership is paged separately and retains case
+record IDs. Completion, cancellation, limits and failure are distinct. A stopped
+job cannot clear a different completed job, and changed/corrupt sources invalidate
+completed result pages.
+
+Budgets distinguish selected records, charged payload reads (including final case
+verification), resident record buffers/page caches, scratch space, result rows and
+bytes, comparisons and one overall deadline. Resident-buffer limits are not an OS
+RSS measurement. Failed verification has unavailable verification counters rather
+than fabricated totals. Redaction is applied before deriving analysis inputs, and
+public redacted pages withhold the original query/options.

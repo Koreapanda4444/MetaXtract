@@ -31,6 +31,51 @@ pub struct IntegrityReport {
     pub checked_payloads: u64,
     pub audit_events: u64,
 }
+#[derive(Clone, Copy, Debug)]
+pub struct IntegrityLimits {
+    pub max_working_bytes: usize,
+    pub max_temporary_bytes: u64,
+    pub max_payload_read_bytes: u64,
+}
+impl Default for IntegrityLimits {
+    fn default() -> Self {
+        Self {
+            max_working_bytes: usize::MAX,
+            max_temporary_bytes: u64::MAX,
+            max_payload_read_bytes: u64::MAX,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct IntegrityUsage {
+    pub temporary_bytes: u64,
+    pub payload_read_bytes: u64,
+    pub largest_resident_blob: usize,
+}
+impl IntegrityLimits {
+    fn record_bytes(self) -> usize {
+        if self.max_working_bytes == usize::MAX {
+            codec::MAX_RECORD_BYTES
+        } else {
+            (self.max_working_bytes / 32).min(codec::MAX_RECORD_BYTES)
+        }
+    }
+    fn charge(self, bytes: u64, usage: &mut IntegrityUsage) -> Result<()> {
+        if bytes
+            > self
+                .max_payload_read_bytes
+                .saturating_sub(usage.payload_read_bytes)
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::FileTooLarge,
+                "case verification input payload budget reached",
+            ));
+        }
+        usage.payload_read_bytes += bytes;
+        usage.largest_resident_blob = usage.largest_resident_blob.max(bytes as usize);
+        Ok(())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Change {
     table: String,
@@ -538,197 +583,298 @@ impl CaseWorkspace {
         Ok(out)
     }
     pub fn verify_integrity(&self, expected: Option<&AuditAnchor>) -> Result<IntegrityReport> {
+        self.verify_integrity_controlled(expected, IntegrityLimits::default(), || Ok(()))
+            .map(|(report, _)| report)
+    }
+    /// Same audit/row/schema checks as the legacy verifier, with caller-owned
+    /// cancellation/deadline and bounded resident blobs and replay scratch space.
+    pub fn verify_integrity_controlled(
+        &self,
+        expected: Option<&AuditAnchor>,
+        limits: IntegrityLimits,
+        checkpoint: impl Fn() -> Result<()> + Send + Sync + 'static,
+    ) -> Result<(IntegrityReport, IntegrityUsage)> {
+        if limits.max_working_bytes < 256 * 1024 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::OutOfMemory,
+                "insufficient case verification working budget",
+            ));
+        }
+        if limits.max_temporary_bytes < 16 * 1024 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::StorageFull,
+                "insufficient remaining verification disk budget",
+            ));
+        }
+        use std::sync::{Arc, Mutex};
+        let checkpoint = Arc::new(checkpoint);
+        checkpoint()?;
+        let interruption = Arc::new(Mutex::new(None));
+        let install = |db: &mut Connection| -> Result<()> {
+            let check = checkpoint.clone();
+            let failure = interruption.clone();
+            db.progress_handler(
+                1000,
+                Some(move || match check() {
+                    Ok(()) => false,
+                    Err(error) => {
+                        if let Ok(mut slot) = failure.lock() {
+                            *slot = Some(error);
+                        }
+                        true
+                    }
+                }),
+            )
+            .map_err(crate::db)
+        };
         let mut conn = self.lock()?;
-        let tx = conn.transaction().map_err(db)?;
-        let check: String = tx
-            .query_row("PRAGMA quick_check", [], |r| r.get(0))
-            .map_err(db)?;
-        if check != "ok" {
-            return Err(invalid("case database integrity differs"));
-        }
-        if tx
-            .prepare("PRAGMA foreign_key_check")
-            .map_err(db)?
-            .query([])
-            .map_err(db)?
-            .next()
-            .map_err(db)?
-            .is_some()
-        {
-            return Err(invalid("case foreign keys differ"));
-        }
-        let anchor = head(&tx)?;
-        if expected.is_some_and(|e| e != &anchor) {
-            return Err(invalid("case does not match the independent audit anchor"));
-        }
-        let temporary = tempfile::NamedTempFile::new()?;
-        let mut expected_db = Connection::open(temporary.path()).map_err(db)?;
-        expected_db.execute_batch("PRAGMA cache_size=-16384; CREATE TABLE expected(table_name TEXT NOT NULL,key TEXT NOT NULL,digest BLOB NOT NULL,PRIMARY KEY(table_name,key));").map_err(db)?;
-        let expected_tx = expected_db.transaction().map_err(db)?;
-        let mut q=tx.prepare("SELECT sequence,time_ms,actor,action,payload,previous_hash,hash FROM audit_log ORDER BY sequence").map_err(db)?;
-        let mut rows = q.query([]).map_err(db)?;
-        let mut previous = vec![0u8; 32];
-        let mut sequence = 0i64;
-        while let Some(row) = rows.next().map_err(db)? {
-            let seq: i64 = row.get(0).map_err(db)?;
-            let time: i64 = row.get(1).map_err(db)?;
-            let actor: String = row.get(2).map_err(db)?;
-            let action: String = row.get(3).map_err(db)?;
-            let data: Vec<u8> = row.get(4).map_err(db)?;
-            let prev: Vec<u8> = row.get(5).map_err(db)?;
-            let hash: Vec<u8> = row.get(6).map_err(db)?;
-            if seq != sequence + 1
-                || prev != previous
-                || hash != event_hash(&anchor.case_id, seq, time, &actor, &action, &data, &prev)
-            {
-                return Err(invalid("case audit chain differs"));
+        install(&mut conn)?;
+        let result = (|| {
+            let mut usage = IntegrityUsage::default();
+            let tx = conn.transaction().map_err(db)?;
+            let check: String = tx
+                .query_row("PRAGMA quick_check", [], |r| r.get(0))
+                .map_err(db)?;
+            if check != "ok" {
+                return Err(invalid("case database integrity differs"));
             }
-            let payload: Payload = codec::decode(&data, PAYLOAD_BYTES)?;
-            for change in payload.changes {
-                if !TABLES.iter().any(|t| t.name == change.table) {
-                    return Err(invalid("audit entry references an unknown table"));
+            if tx
+                .prepare("PRAGMA foreign_key_check")
+                .map_err(db)?
+                .query([])
+                .map_err(db)?
+                .next()
+                .map_err(db)?
+                .is_some()
+            {
+                return Err(invalid("case foreign keys differ"));
+            }
+            let anchor = head(&tx)?;
+            if expected.is_some_and(|e| e != &anchor) {
+                return Err(invalid("case does not match the independent audit anchor"));
+            }
+            let temporary = tempfile::NamedTempFile::new()?;
+            let mut expected_db = Connection::open(temporary.path()).map_err(db)?;
+            expected_db.execute_batch(&format!("PRAGMA page_size=4096; PRAGMA max_page_count={}; PRAGMA cache_size=-{}; PRAGMA journal_mode=OFF; CREATE TABLE expected(table_name TEXT NOT NULL,key TEXT NOT NULL,digest BLOB NOT NULL,PRIMARY KEY(table_name,key));", (limits.max_temporary_bytes / 4096).min(4_294_967_294), (limits.max_working_bytes / 8192).clamp(16, 16384))).map_err(db)?;
+            install(&mut expected_db)?;
+            let expected_tx = expected_db.transaction().map_err(db)?;
+            let mut q=tx.prepare("SELECT sequence,time_ms,actor,action,length(payload),previous_hash,hash FROM audit_log ORDER BY sequence").map_err(db)?;
+            let mut rows = q.query([]).map_err(db)?;
+            let mut previous = vec![0u8; 32];
+            let mut sequence = 0i64;
+            while let Some(row) = rows.next().map_err(db)? {
+                checkpoint()?;
+                let seq: i64 = row.get(0).map_err(db)?;
+                let time: i64 = row.get(1).map_err(db)?;
+                let actor: String = row.get(2).map_err(db)?;
+                let action: String = row.get(3).map_err(db)?;
+                let length: u64 = row.get(4).map_err(db)?;
+                if length > PAYLOAD_BYTES as u64 {
+                    return Err(invalid("audit payload exceeds the case format limit"));
                 }
-                let stored: Option<Vec<u8>> = expected_tx
+                if length > (limits.max_working_bytes / 8) as u64 {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::OutOfMemory,
+                        "audit event exceeds the resident verification budget",
+                    ));
+                }
+                limits.charge(length, &mut usage)?;
+                let data: Vec<u8> = tx
                     .query_row(
-                        "SELECT digest FROM expected WHERE table_name=?1 AND key=?2",
-                        params![change.table, change.key],
+                        "SELECT payload FROM audit_log WHERE sequence=?1",
+                        [seq],
                         |r| r.get(0),
                     )
-                    .optional()
                     .map_err(db)?;
-                if stored.as_deref().map(hex) != change.previous {
-                    return Err(invalid("audit row transition differs"));
+                let prev: Vec<u8> = row.get(5).map_err(db)?;
+                let hash: Vec<u8> = row.get(6).map_err(db)?;
+                if seq != sequence + 1
+                    || prev != previous
+                    || hash != event_hash(&anchor.case_id, seq, time, &actor, &action, &data, &prev)
+                {
+                    return Err(invalid("case audit chain differs"));
                 }
-                if let Some(value) = change.current {
-                    expected_tx.execute("INSERT INTO expected VALUES(?1,?2,?3) ON CONFLICT(table_name,key) DO UPDATE SET digest=excluded.digest",params![change.table,change.key,unhex(&value)?]).map_err(db)?;
-                } else {
-                    expected_tx
-                        .execute(
-                            "DELETE FROM expected WHERE table_name=?1 AND key=?2",
+                let payload: Payload = codec::decode(&data, PAYLOAD_BYTES)?;
+                for change in payload.changes {
+                    checkpoint()?;
+                    if !TABLES.iter().any(|t| t.name == change.table) {
+                        return Err(invalid("audit entry references an unknown table"));
+                    }
+                    let stored: Option<Vec<u8>> = expected_tx
+                        .query_row(
+                            "SELECT digest FROM expected WHERE table_name=?1 AND key=?2",
                             params![change.table, change.key],
+                            |r| r.get(0),
+                        )
+                        .optional()
+                        .map_err(db)?;
+                    if stored.as_deref().map(hex) != change.previous {
+                        return Err(invalid("audit row transition differs"));
+                    }
+                    if let Some(value) = change.current {
+                        expected_tx.execute("INSERT INTO expected VALUES(?1,?2,?3) ON CONFLICT(table_name,key) DO UPDATE SET digest=excluded.digest",params![change.table,change.key,unhex(&value)?]).map_err(db)?;
+                    } else {
+                        expected_tx
+                            .execute(
+                                "DELETE FROM expected WHERE table_name=?1 AND key=?2",
+                                params![change.table, change.key],
+                            )
+                            .map_err(db)?;
+                    }
+                }
+                sequence = seq;
+                previous = hash;
+            }
+            if sequence != anchor.sequence || hex(&previous) != anchor.hash {
+                return Err(invalid("audit head differs"));
+            }
+            for table in TABLES {
+                checkpoint()?;
+                let mut actual = tx
+                    .prepare(&format!(
+                        "SELECT {},{} FROM {} ORDER BY {}",
+                        key(table, ""),
+                        digest(table, ""),
+                        table.name,
+                        key(table, "")
+                    ))
+                    .map_err(db)?;
+                let mut actual = actual.query([]).map_err(db)?;
+                let mut want = expected_tx
+                    .prepare("SELECT key,digest FROM expected WHERE table_name=?1 ORDER BY key")
+                    .map_err(db)?;
+                let mut want = want.query([table.name]).map_err(db)?;
+                let mut state = tx
+                    .prepare("SELECT key,digest FROM audit_state WHERE table_name=?1 ORDER BY key")
+                    .map_err(db)?;
+                let mut state = state.query([table.name]).map_err(db)?;
+                loop {
+                    checkpoint()?;
+                    match (
+                        actual.next().map_err(db)?,
+                        want.next().map_err(db)?,
+                        state.next().map_err(db)?,
+                    ) {
+                        (None, None, None) => break,
+                        (Some(a), Some(b), Some(c)) => {
+                            let k: String = b.get(0).map_err(db)?;
+                            let d: Vec<u8> = b.get(1).map_err(db)?;
+                            if a.get::<_, String>(0).map_err(db)? != k
+                                || c.get::<_, String>(0).map_err(db)? != k
+                                || a.get::<_, Vec<u8>>(1).map_err(db)? != d
+                                || c.get::<_, Vec<u8>>(1).map_err(db)? != d
+                            {
+                                return Err(invalid("case content differs from audited state"));
+                            }
+                        }
+                        _ => return Err(invalid("case audited row inventory differs")),
+                    }
+                }
+                for sql in triggers(table) {
+                    let name = sql
+                        .split_whitespace()
+                        .nth(5)
+                        .ok_or_else(|| invalid("invalid internal audit trigger"))?;
+                    let stored: String = tx
+                        .query_row(
+                            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1",
+                            [name],
+                            |r| r.get(0),
                         )
                         .map_err(db)?;
-                }
-            }
-            sequence = seq;
-            previous = hash;
-        }
-        if sequence != anchor.sequence || hex(&previous) != anchor.hash {
-            return Err(invalid("audit head differs"));
-        }
-        for table in TABLES {
-            let mut actual = tx
-                .prepare(&format!(
-                    "SELECT {},{} FROM {} ORDER BY {}",
-                    key(table, ""),
-                    digest(table, ""),
-                    table.name,
-                    key(table, "")
-                ))
-                .map_err(db)?;
-            let mut actual = actual.query([]).map_err(db)?;
-            let mut want = expected_tx
-                .prepare("SELECT key,digest FROM expected WHERE table_name=?1 ORDER BY key")
-                .map_err(db)?;
-            let mut want = want.query([table.name]).map_err(db)?;
-            let mut state = tx
-                .prepare("SELECT key,digest FROM audit_state WHERE table_name=?1 ORDER BY key")
-                .map_err(db)?;
-            let mut state = state.query([table.name]).map_err(db)?;
-            loop {
-                match (
-                    actual.next().map_err(db)?,
-                    want.next().map_err(db)?,
-                    state.next().map_err(db)?,
-                ) {
-                    (None, None, None) => break,
-                    (Some(a), Some(b), Some(c)) => {
-                        let k: String = b.get(0).map_err(db)?;
-                        let d: Vec<u8> = b.get(1).map_err(db)?;
-                        if a.get::<_, String>(0).map_err(db)? != k
-                            || c.get::<_, String>(0).map_err(db)? != k
-                            || a.get::<_, Vec<u8>>(1).map_err(db)? != d
-                            || c.get::<_, Vec<u8>>(1).map_err(db)? != d
-                        {
-                            return Err(invalid("case content differs from audited state"));
-                        }
+                    let normalize = |s: &str| {
+                        s.replace("IF NOT EXISTS ", "")
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    };
+                    if normalize(&sql) != normalize(&stored) {
+                        return Err(invalid("case audit trigger differs"));
                     }
-                    _ => return Err(invalid("case audited row inventory differs")),
                 }
             }
-            for sql in triggers(table) {
-                let name = sql
-                    .split_whitespace()
-                    .nth(5)
-                    .ok_or_else(|| invalid("invalid internal audit trigger"))?;
-                let stored: String = tx
-                    .query_row(
-                        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?1",
-                        [name],
-                        |r| r.get(0),
-                    )
-                    .map_err(db)?;
-                let normalize = |s: &str| {
-                    s.replace("IF NOT EXISTS ", "")
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                };
-                if normalize(&sql) != normalize(&stored) {
-                    return Err(invalid("case audit trigger differs"));
+            let trigger_names: std::collections::BTreeSet<_> = TABLES
+                .iter()
+                .flat_map(triggers)
+                .map(|sql| sql.split_whitespace().nth(5).unwrap_or_default().to_owned())
+                .collect();
+            let mut all_triggers = tx
+                .prepare("SELECT name FROM sqlite_master WHERE type='trigger'")
+                .map_err(db)?;
+            for name in all_triggers
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(db)?
+            {
+                if !trigger_names.contains(&name.map_err(db)?) {
+                    return Err(invalid("case contains an unrecognized trigger"));
                 }
             }
-        }
-        let trigger_names: std::collections::BTreeSet<_> = TABLES
-            .iter()
-            .flat_map(triggers)
-            .map(|sql| sql.split_whitespace().nth(5).unwrap_or_default().to_owned())
-            .collect();
-        let mut all_triggers = tx
-            .prepare("SELECT name FROM sqlite_master WHERE type='trigger'")
-            .map_err(db)?;
-        for name in all_triggers
-            .query_map([], |r| r.get::<_, String>(0))
-            .map_err(db)?
-        {
-            if !trigger_names.contains(&name.map_err(db)?) {
-                return Err(invalid("case contains an unrecognized trigger"));
-            }
-        }
-        let allowed = TABLES
-            .iter()
-            .map(|t| t.name)
-            .chain(["audit_log", "audit_state", "audit_dirty", "audit_config"])
-            .collect::<std::collections::BTreeSet<_>>();
-        let mut names = tx
+            let allowed = TABLES
+                .iter()
+                .map(|t| t.name)
+                .chain(["audit_log", "audit_state", "audit_dirty", "audit_config"])
+                .collect::<std::collections::BTreeSet<_>>();
+            let mut names = tx
             .prepare(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
             )
             .map_err(db)?;
-        for name in names.query_map([], |r| r.get::<_, String>(0)).map_err(db)? {
-            if !allowed.contains(name.map_err(db)?.as_str()) {
-                return Err(invalid("case contains an unrecognized table"));
+            for name in names.query_map([], |r| r.get::<_, String>(0)).map_err(db)? {
+                if !allowed.contains(name.map_err(db)?.as_str()) {
+                    return Err(invalid("case contains an unrecognized table"));
+                }
             }
+            let dirty: u64 = tx
+                .query_row("SELECT count(*) FROM audit_dirty", [], |r| r.get(0))
+                .map_err(db)?;
+            if dirty != 0 {
+                return Err(invalid("case contains uncommitted audit changes"));
+            }
+            let checked_payloads =
+                verify_payloads_controlled(&tx, limits, &mut usage, checkpoint.as_ref())?;
+            let records = tx
+                .query_row("SELECT count(*) FROM records", [], |r| r.get(0))
+                .map_err(db)?;
+            let pages: u64 = expected_tx
+                .query_row("PRAGMA page_count", [], |r| r.get(0))
+                .map_err(db)?;
+            usage.temporary_bytes = pages * 4096;
+            checkpoint()?;
+            Ok((
+                IntegrityReport {
+                    anchor,
+                    records,
+                    checked_payloads,
+                    audit_events: sequence as u64,
+                },
+                usage,
+            ))
+        })();
+        conn.progress_handler(0, None::<fn() -> bool>).map_err(db)?;
+        if let Some(error) = interruption
+            .lock()
+            .map_err(|_| invalid("verification callback lock failed"))?
+            .take()
+        {
+            return Err(error);
         }
-        let dirty: u64 = tx
-            .query_row("SELECT count(*) FROM audit_dirty", [], |r| r.get(0))
-            .map_err(db)?;
-        if dirty != 0 {
-            return Err(invalid("case contains uncommitted audit changes"));
-        }
-        let checked_payloads = verify_payloads(&tx)?;
-        let records = tx
-            .query_row("SELECT count(*) FROM records", [], |r| r.get(0))
-            .map_err(db)?;
-        Ok(IntegrityReport {
-            anchor,
-            records,
-            checked_payloads,
-            audit_events: sequence as u64,
-        })
+        result
     }
 }
 fn verify_payloads(conn: &Connection) -> Result<u64> {
+    verify_payloads_controlled(
+        conn,
+        IntegrityLimits::default(),
+        &mut IntegrityUsage::default(),
+        &|| Ok(()),
+    )
+}
+fn verify_payloads_controlled(
+    conn: &Connection,
+    limits: IntegrityLimits,
+    usage: &mut IntegrityUsage,
+    checkpoint: &impl Fn() -> Result<()>,
+) -> Result<u64> {
     let mut checked = 0u64;
     for (table, column) in [
         ("records", "data"),
@@ -741,10 +887,22 @@ fn verify_payloads(conn: &Connection) -> Result<u64> {
         ("scan_receipts", "data"),
     ] {
         let mut q = conn
-            .prepare(&format!("SELECT {column},digest FROM {table}"))
+            .prepare(&format!("SELECT CASE WHEN length({column})<=?1 THEN {column} ELSE NULL END,digest,length({column}) FROM {table}"))
             .map_err(db)?;
-        let mut rows = q.query([]).map_err(db)?;
+        let mut rows = q.query([limits.record_bytes() as i64]).map_err(db)?;
         while let Some(row) = rows.next().map_err(db)? {
+            checkpoint()?;
+            let length: u64 = row.get(2).map_err(db)?;
+            if length > codec::MAX_RECORD_BYTES as u64 {
+                return Err(invalid("case payload exceeds its format limit"));
+            }
+            if length > limits.record_bytes() as u64 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::OutOfMemory,
+                    "case payload exceeds resident verification budget",
+                ));
+            }
+            limits.charge(length, usage)?;
             let data: Vec<u8> = row.get(0).map_err(db)?;
             let digest: Vec<u8> = row.get(1).map_err(db)?;
             if data.len() > codec::MAX_RECORD_BYTES || Sha256::digest(&data).as_slice() != digest {

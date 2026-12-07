@@ -68,12 +68,14 @@ impl JobLimits {
 pub struct JobControl {
     cancelled: Arc<AtomicBool>,
     total: Arc<AtomicU64>,
+    total_known: Arc<AtomicBool>,
     processed: Arc<AtomicU64>,
     results: Arc<AtomicU64>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct JobProgress {
     pub total_records: u64,
+    pub total_records_known: bool,
     pub processed_records: u64,
     pub results: u64,
     pub cancelled: bool,
@@ -88,6 +90,7 @@ impl JobControl {
     pub fn progress(&self) -> JobProgress {
         JobProgress {
             total_records: self.total.load(Ordering::Relaxed),
+            total_records_known: self.total_known.load(Ordering::Relaxed),
             processed_records: self.processed.load(Ordering::Relaxed),
             results: self.results.load(Ordering::Relaxed),
             cancelled: self.cancelled.load(Ordering::Relaxed),
@@ -111,7 +114,7 @@ pub struct JobScope {
     pub revision: u64,
     pub anchor: AuditAnchor,
     pub scan_id: String,
-    pub query: SearchQuery,
+    pub query: Option<SearchQuery>,
     pub operation: String,
     pub options: Value,
     pub request_sha256: String,
@@ -129,10 +132,8 @@ impl JobScope {
                 == serde_json::to_value(query).map_err(io::Error::other)?)
     }
     pub fn check_case(&self, case: &CaseWorkspace) -> io::Result<()> {
-        let info = case.info()?;
-        if info.case_id != self.case_id
-            || info.revision != self.revision
-            || case.audit_head()? != self.anchor
+        let (case_id, revision) = case.identity_revision()?;
+        if case_id != self.case_id || revision != self.revision || case.audit_head()? != self.anchor
         {
             return Err(invalid(
                 "analysis scope is stale: case identity, revision or audit anchor changed",
@@ -157,6 +158,7 @@ pub struct JobSummary {
     pub status: JobStatus,
     pub reason: Option<String>,
     pub total_records: u64,
+    pub total_records_known: bool,
     pub processed_records: u64,
     pub partial_record_id: Option<i64>,
     pub results: u64,
@@ -166,6 +168,10 @@ pub struct JobSummary {
     pub disk_bytes: u64,
     pub elapsed_ms: u64,
     pub limits: JobLimits,
+    pub counts: std::collections::BTreeMap<String, u64>,
+    pub case_integrity_verified: bool,
+    pub integrity_input_bytes: Option<u64>,
+    pub peak_disk_bytes: Option<u64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ResultPage {
@@ -175,6 +181,7 @@ pub struct ResultPage {
     pub next_offset: Option<u64>,
     pub total: u64,
     pub items: Vec<Value>,
+    pub record_ids: Vec<Option<i64>>,
 }
 #[derive(Default)]
 pub(crate) struct SortKey {
@@ -196,6 +203,34 @@ impl std::error::Error for Budget {}
 pub(crate) fn limited(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, Budget(reason))
 }
+
+fn is_limit(error: &(dyn std::error::Error + 'static), depth: u8) -> bool {
+    if depth > 12 {
+        return false;
+    }
+    if error.is::<Budget>() {
+        return true;
+    }
+    if let Some(error) = error.downcast_ref::<io::Error>() {
+        if matches!(
+            error.kind(),
+            io::ErrorKind::OutOfMemory | io::ErrorKind::FileTooLarge | io::ErrorKind::StorageFull
+        ) {
+            return true;
+        }
+        if error.get_ref().is_some_and(|e| is_limit(e, depth + 1)) {
+            return true;
+        }
+    }
+    if error
+        .downcast_ref::<rusqlite::Error>()
+        .is_some_and(|e| e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+    {
+        return true;
+    }
+    error.source().is_some_and(|e| is_limit(e, depth + 1))
+}
+
 pub(crate) fn sql(error: rusqlite::Error) -> io::Error {
     if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
         limited("analysis temporary disk limit or filesystem capacity reached")
@@ -270,43 +305,37 @@ impl ScopedJob {
             return Err(invalid("invalid analysis operation"));
         }
         encoded_size(&options, limits.max_working_bytes / 32)?;
+        encoded_size(query, limits.max_working_bytes / 32)?;
         let source_reader = CaseWorkspace::open(case.path(), AccessMode::ReadOnly)?;
         source_reader.set_read_cache_budget(limits.max_working_bytes / 4)?;
         let source_version = source_reader.data_version()?;
         let source_file = Self::file_stamp(case.path())?;
-        let info = case.info()?;
+        let (case_id, revision) = case.identity_revision()?;
         let anchor = case.audit_head()?;
-        let total = case.count_search(query)?;
         let request_sha256 = hex(&Sha256::digest(
-            serde_json::to_vec(&(
-                &info.case_id,
-                info.revision,
-                &anchor,
-                query,
-                operation,
-                &options,
-            ))
-            .map_err(io::Error::other)?,
+            serde_json::to_vec(&(&case_id, revision, &anchor, query, operation, &options))
+                .map_err(io::Error::other)?,
         ));
         let scope = JobScope {
-            case_id: info.case_id,
-            revision: info.revision,
+            case_id,
+            revision,
             anchor,
             scan_id: query.records.scan_id.clone(),
-            query: query.clone(),
+            query: Some(query.clone()),
             operation: operation.into(),
             options,
             request_sha256,
         };
         scope.check_case(case)?;
-        control.total.store(total, Ordering::Relaxed);
+        control.total.store(0, Ordering::Relaxed);
+        control.total_known.store(false, Ordering::Relaxed);
         control.processed.store(0, Ordering::Relaxed);
         control.results.store(0, Ordering::Relaxed);
         let file = tempfile::NamedTempFile::new()?;
         let mut conn = Connection::open(file.path()).map_err(sql)?;
         conn.execute_batch(&format!("PRAGMA page_size=4096; PRAGMA max_page_count={}; PRAGMA cache_size=-{}; PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE;
-            CREATE TABLE items(id INTEGER PRIMARY KEY,section TEXT NOT NULL,n0 INTEGER,n1 INTEGER,n2 INTEGER,a TEXT,b TEXT,c TEXT,payload TEXT NOT NULL);
-            CREATE INDEX item_order ON items(section,n0,n1,n2,a,b,c,id);", limits.max_disk_bytes / 4096, (limits.max_working_bytes / 4096).max(16))).map_err(sql)?;
+            CREATE TABLE items(id INTEGER PRIMARY KEY,section TEXT NOT NULL,n0 INTEGER,n1 INTEGER,n2 INTEGER,a TEXT,b TEXT,c TEXT,payload TEXT NOT NULL,record_id INTEGER);
+            CREATE INDEX item_order ON items(section,n0,n1,n2,a,b,c,id); CREATE INDEX item_group ON items(section,a,n0,n1,n2,b,c,id);", limits.max_disk_bytes / 4096, (limits.max_working_bytes / 4096).max(16))).map_err(sql)?;
         let _ = conn.set_limit(
             rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
             (limits.max_working_bytes / 32).min(i32::MAX as usize) as i32,
@@ -320,12 +349,18 @@ impl ScopedJob {
             }),
         )
         .map_err(sql)?;
+        let source_stop = control.clone();
+        source_reader.set_read_checkpoint(Some(move || {
+            source_stop.progress().cancelled
+                || started.elapsed().as_millis() >= u128::from(limits.max_wall_time_ms)
+        }))?;
         let summary = JobSummary {
             format: "metaxtract.scoped-analysis.v1".into(),
             scope,
             status: JobStatus::Running,
             reason: None,
-            total_records: total,
+            total_records: 0,
+            total_records_known: false,
             processed_records: 0,
             partial_record_id: None,
             results: 0,
@@ -335,6 +370,10 @@ impl ScopedJob {
             disk_bytes: 0,
             elapsed_ms: 0,
             limits,
+            counts: Default::default(),
+            case_integrity_verified: false,
+            integrity_input_bytes: Some(0),
+            peak_disk_bytes: None,
         };
         let mut builder = Builder {
             job: Self {
@@ -350,16 +389,54 @@ impl ScopedJob {
         };
         let result = builder
             .checkpoint()
-            .and_then(|_| body(&mut builder))
             .and_then(|_| {
-                if builder.job.summary.processed_records != total {
+                let query = builder
+                    .job
+                    .summary
+                    .scope
+                    .query
+                    .as_ref()
+                    .ok_or_else(|| invalid("missing internal query scope"))?;
+                let total = builder.job.source_reader.count_search(query)?;
+                builder.job.summary.total_records = total;
+                builder.job.summary.total_records_known = true;
+                builder.control.total.store(total, Ordering::Relaxed);
+                builder.control.total_known.store(true, Ordering::Relaxed);
+                body(&mut builder)
+            })
+            .and_then(|_| {
+                if builder.job.summary.processed_records != builder.job.summary.total_records {
                     return Err(invalid("analysis did not cover its fixed query"));
                 }
                 builder.checkpoint()?;
-                builder
-                    .job
-                    .source_reader
-                    .verify_integrity(Some(&builder.job.summary.scope.anchor))?;
+                let started = builder.started;
+                let control = builder.control.clone();
+                let limits = builder.job.summary.limits;
+                let disk = builder.disk_bytes()?;
+                builder.job.summary.integrity_input_bytes = None;
+                let (_, usage) = builder.job.source_reader.verify_integrity_controlled(
+                    Some(&builder.job.summary.scope.anchor),
+                    metaxtract_storage::IntegrityLimits {
+                        max_working_bytes: limits.max_working_bytes,
+                        max_temporary_bytes: limits.max_disk_bytes.saturating_sub(disk),
+                        max_payload_read_bytes: limits
+                            .max_input_bytes
+                            .saturating_sub(builder.job.summary.input_bytes),
+                    },
+                    move || {
+                        control.checkpoint()?;
+                        if started.elapsed().as_millis() >= u128::from(limits.max_wall_time_ms) {
+                            return Err(limited(
+                                "analysis deadline reached during case verification",
+                            ));
+                        }
+                        Ok(())
+                    },
+                )?;
+                builder.job.summary.case_integrity_verified = true;
+                builder.job.summary.integrity_input_bytes = Some(usage.payload_read_bytes);
+                builder.job.summary.input_bytes += usage.payload_read_bytes;
+                builder.job.summary.peak_disk_bytes = Some(disk + usage.temporary_bytes);
                 builder.job.summary.scope.check_case(case)?;
                 builder.checkpoint()
             });
@@ -369,6 +446,10 @@ impl ScopedJob {
             .conn
             .progress_handler(0, None::<fn() -> bool>)
             .map_err(sql)?;
+        builder
+            .job
+            .source_reader
+            .set_read_checkpoint(None::<fn() -> bool>)?;
         let result = result.map_err(|error| {
             if error
                 .get_ref()
@@ -391,9 +472,7 @@ impl ScopedJob {
             Err(error) => {
                 let state = if error.kind() == io::ErrorKind::Interrupted {
                     JobStatus::Cancelled
-                } else if error.get_ref().is_some_and(|e| e.is::<Budget>())
-                    || error.kind() == io::ErrorKind::OutOfMemory
-                {
+                } else if is_limit(&error, 0) {
                     JobStatus::LimitReached
                 } else {
                     JobStatus::Failed
@@ -410,6 +489,21 @@ impl ScopedJob {
     pub fn summary(&self) -> &JobSummary {
         &self.summary
     }
+    pub fn public_summary(&self) -> JobSummary {
+        let mut result = self.summary.clone();
+        if let Some(profile) = result
+            .scope
+            .options
+            .get("redaction")
+            .filter(|v| !v.is_null())
+        {
+            let name = profile.get("name").cloned().unwrap_or(Value::Null);
+            result.scope.query = None;
+            result.scope.options =
+                serde_json::json!({"parameters_withheld":true,"redaction_profile":name});
+        }
+        result
+    }
     pub fn current(&self) -> io::Result<()> {
         if self.summary.status == JobStatus::Failed
             || self.summary.status == JobStatus::Running
@@ -425,23 +519,40 @@ impl ScopedJob {
         self._file.path()
     }
     pub fn page(&self, section: &str, offset: u64, limit: usize) -> io::Result<ResultPage> {
+        self.page_group(section, None, offset, limit)
+    }
+    pub fn page_group(
+        &self,
+        section: &str,
+        group: Option<&str>,
+        offset: u64,
+        limit: usize,
+    ) -> io::Result<ResultPage> {
         self.current()?;
         if limit == 0 || limit > 256 || offset > i64::MAX as u64 {
             return Err(invalid("invalid analysis result page"));
         }
+        let mut bindings = vec![rusqlite::types::Value::Text(section.into())];
+        let condition = if let Some(group) = group {
+            bindings.push(rusqlite::types::Value::Text(group.into()));
+            "section=?1 AND a=?2"
+        } else {
+            "section=?1"
+        };
         let total: u64 = self
             .conn
             .query_row(
-                "SELECT count(*) FROM items WHERE section=?1",
-                [section],
+                &format!("SELECT count(*) FROM items WHERE {condition}"),
+                rusqlite::params_from_iter(&bindings),
                 |r| r.get(0),
             )
             .map_err(sql)?;
-        let mut statement = self.conn.prepare("SELECT payload FROM items WHERE section=?1 ORDER BY n0,n1,n2,a,b,c,id LIMIT ?2 OFFSET ?3").map_err(sql)?;
+        let mut statement = self.conn.prepare(&format!("SELECT payload,record_id FROM items WHERE {condition} ORDER BY n0,n1,n2,a,b,c,id LIMIT {limit} OFFSET {offset}")).map_err(sql)?;
         let mut rows = statement
-            .query(params![section, limit as i64, offset as i64])
+            .query(rusqlite::params_from_iter(&bindings))
             .map_err(sql)?;
         let mut items = vec![];
+        let mut record_ids = vec![];
         let mut bytes = 0;
         let max = self
             .summary
@@ -460,16 +571,18 @@ impl ScopedJob {
             }
             bytes += data.len();
             items.push(decode(&data)?);
+            record_ids.push(row.get(1).map_err(sql)?);
         }
         let next = offset.saturating_add(items.len() as u64);
         self.current()?;
         Ok(ResultPage {
-            summary: self.summary.clone(),
+            summary: self.public_summary(),
             section: section.into(),
             offset,
             next_offset: (next < total).then_some(next),
             total,
             items,
+            record_ids,
         })
     }
 }
@@ -491,7 +604,20 @@ impl Builder {
             .map_err(sql)?;
         Ok(pages * 4096)
     }
+    pub fn count(&mut self, key: &str, amount: u64) {
+        let entry = self.job.summary.counts.entry(key.into()).or_default();
+        *entry = entry.saturating_add(amount);
+    }
     pub fn emit(&mut self, section: &str, sort: SortKey, value: &impl Serialize) -> io::Result<()> {
+        self.emit_from(section, sort, value, self.job.summary.partial_record_id)
+    }
+    pub fn emit_from(
+        &mut self,
+        section: &str,
+        sort: SortKey,
+        value: &impl Serialize,
+        record_id: Option<i64>,
+    ) -> io::Result<()> {
         self.checkpoint()?;
         let limits = self.job.summary.limits;
         if self.job.summary.results >= limits.max_results {
@@ -511,7 +637,7 @@ impl Builder {
         self.job
             .conn
             .execute(
-                "INSERT INTO items(section,n0,n1,n2,a,b,c,payload)VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                "INSERT INTO items(section,n0,n1,n2,a,b,c,payload,record_id)VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![
                     section,
                     sort.n0,
@@ -520,7 +646,7 @@ impl Builder {
                     sort.a,
                     sort.b,
                     sort.c,
-                    encode(value)?
+                    encode(value)?, record_id
                 ],
             )
             .map_err(sql)?;
@@ -543,7 +669,12 @@ impl Builder {
             self.job.source_current()?;
             // A header page is small; record blobs are bounded before allocation.
             let page = self.job.source_reader.search_records(
-                &self.job.summary.scope.query,
+                self.job
+                    .summary
+                    .scope
+                    .query
+                    .as_ref()
+                    .ok_or_else(|| invalid("missing internal query scope"))?,
                 cursor.as_ref(),
                 64,
             )?;
@@ -593,41 +724,13 @@ pub fn run_timeline(
     limits: JobLimits,
     control: JobControl,
 ) -> io::Result<ScopedJob> {
-    ScopedJob::build(
+    crate::scoped::run(
         case,
         query,
-        "timeline",
-        Value::Null,
+        crate::scoped::AnalysisKind::Timeline,
+        &Default::default(),
         limits,
         control,
-        |builder| {
-            builder.records(case, |builder, _, _, record| {
-                let per_record = builder.job.summary.limits.record_limits();
-                let prepared = crate::reporting::prepare(record, per_record)?.0;
-                for event in
-                    crate::provenance::timeline(std::slice::from_ref(&prepared), per_record)?
-                {
-                    let missing = event.timestamp.unix_seconds.is_none();
-                    builder.emit(
-                        "timeline",
-                        SortKey {
-                            n0: i64::from(missing),
-                            n1: event.timestamp.unix_seconds.unwrap_or(0),
-                            n2: i64::from(event.timestamp.nanosecond.unwrap_or(0)),
-                            a: if missing {
-                                event.timestamp.original.clone()
-                            } else {
-                                String::new()
-                            },
-                            b: event.path.to_string(),
-                            c: event.event.clone(),
-                        },
-                        &event,
-                    )?;
-                }
-                Ok(())
-            })
-        },
     )
 }
 
@@ -838,5 +941,24 @@ mod tests {
         .unwrap();
         assert_eq!(job.summary.status, JobStatus::Failed);
         assert!(job.page("timeline", 0, 1).is_err());
+    }
+    #[test]
+    fn active_sql_uses_the_original_deadline_after_prior_work() {
+        let (_root, case, query) = case();
+        let start = Instant::now();
+        let entered = Arc::new(AtomicBool::new(false));
+        let marker = entered.clone();
+        let job = ScopedJob::build(&case, &query, "deadline", Value::Null,
+            JobLimits { max_wall_time_ms: 4000, ..Default::default() }, JobControl::new(), |b| {
+                b.records(&case, |_,_,_,_| Ok(()))?;
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                marker.store(true, Ordering::Relaxed);
+                b.job.conn.query_row("WITH RECURSIVE t(x) AS(VALUES(1) UNION ALL SELECT x+1 FROM t WHERE x<1000000000)SELECT sum(x) FROM t", [], |r|r.get::<_,i64>(0)).map_err(sql)?;
+                Ok(())
+            }).unwrap();
+        assert!(entered.load(Ordering::Relaxed));
+        assert_eq!(job.summary.status, JobStatus::LimitReached);
+        assert!(job.summary.reason.as_deref().unwrap().contains("deadline"));
+        assert!(start.elapsed() < std::time::Duration::from_millis(5500));
     }
 }

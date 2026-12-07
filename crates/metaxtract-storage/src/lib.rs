@@ -2,7 +2,7 @@
 
 mod audit;
 mod codec;
-pub use audit::{AuditAnchor, AuditEvent, IntegrityReport};
+pub use audit::{AuditAnchor, AuditEvent, IntegrityLimits, IntegrityReport, IntegrityUsage};
 mod bundle;
 mod history;
 mod import;
@@ -169,6 +169,26 @@ impl CaseWorkspace {
         self.lock()?
             .query_row("PRAGMA data_version", [], |r| r.get(0))
             .map_err(db)
+    }
+    pub fn identity_revision(&self) -> Result<(String, u64)> {
+        self.lock()?
+            .query_row(
+                "SELECT case_id,revision FROM case_info WHERE singleton=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(db)
+    }
+    pub fn set_read_checkpoint(
+        &self,
+        checkpoint: Option<impl FnMut() -> bool + Send + 'static>,
+    ) -> Result<()> {
+        if self.access != AccessMode::ReadOnly {
+            return Err(invalid(
+                "read checkpoints require an isolated read-only connection",
+            ));
+        }
+        self.lock()?.progress_handler(1000, checkpoint).map_err(db)
     }
     pub fn set_read_cache_budget(&self, bytes: usize) -> Result<()> {
         if self.access != AccessMode::ReadOnly || bytes < 16 * 1024 {

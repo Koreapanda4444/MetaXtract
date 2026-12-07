@@ -79,7 +79,14 @@ impl CaseWorkspace {
             .prepare_cached("SELECT CASE WHEN length(data)<=?2 THEN data ELSE NULL END,digest,length(data) FROM records WHERE id=?1")
             .map_err(db)?
             .query_row(params![id, max_bytes.min(codec::MAX_RECORD_BYTES) as i64], |r| {
-                if r.get::<_, u64>(2)? > max_bytes.min(codec::MAX_RECORD_BYTES) as u64 {
+                let length = r.get::<_, u64>(2)?;
+                if length > codec::MAX_RECORD_BYTES as u64 {
+                    return Err(rusqlite::Error::FromSqlConversionFailure(
+                        0, rusqlite::types::Type::Blob,
+                        Box::new(invalid("case record exceeds the storage format limit")),
+                    ));
+                }
+                if length > max_bytes as u64 {
                     return Err(rusqlite::Error::FromSqlConversionFailure(
                         0,
                         rusqlite::types::Type::Blob,
@@ -94,13 +101,11 @@ impl CaseWorkspace {
             .optional()
             .map_err(|error| match error {
                 rusqlite::Error::FromSqlConversionFailure(_, _, ref cause)
-                    if cause
-                        .downcast_ref::<std::io::Error>()
-                        .is_some_and(|e| e.kind() == std::io::ErrorKind::OutOfMemory) =>
+                    if cause.downcast_ref::<std::io::Error>().is_some() =>
                 {
+                    let cause = cause.downcast_ref::<std::io::Error>().expect("checked I/O cause");
                     std::io::Error::new(
-                        std::io::ErrorKind::OutOfMemory,
-                        "record exceeds the caller's resident input budget",
+                        cause.kind(), cause.to_string(),
                     )
                 }
                 other => db(other),
