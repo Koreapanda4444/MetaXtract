@@ -230,3 +230,14 @@ fingerprints that job is `NotRun`, not an empty completed verification. Redactio
 can withhold previews/content fingerprints before any candidate computation.
 Dense inputs can reach comparison, output or scratch limits; their status never
 claims full coverage. Candidate inspection also consumes comparison budget.
+
+`analysis::disk_diff::compare` joins two fixed queries in a private disk index.
+Both input counts and reads share the same job budgets and deadline. Path matches
+are compared first; only a unique recorded SHA-256 and size on each unmatched side
+becomes a relocation. Ambiguous hashes remain separate additions/removals. Results
+retain case record IDs; selected field/claim details are re-read in bounded pages
+and checked against the indexed comparison hash. Field detail pages explicitly
+distinguish `Missing`, `Null` and `Value`, including changes to observation provenance.
+The legacy slice-based comparison API and case storage format remain readable.
+Redacted comparisons derive their indexes from projected metadata and use stable
+private aliases across both sides; omitting digests also withholds hash relocations.

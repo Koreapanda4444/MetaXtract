@@ -74,7 +74,9 @@ fn walk(
     path: &mut Vec<FieldSegment>,
     out: &mut Vec<FieldChange>,
     limits: AnalysisLimits,
+    checkpoint: &mut impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
+    checkpoint()?;
     if a == b {
         return Ok(());
     }
@@ -83,14 +85,14 @@ fn walk(
             let keys: BTreeSet<_> = a.keys().chain(b.keys()).collect();
             for key in keys {
                 path.push(FieldSegment::Key(key.clone()));
-                walk(a.get(key), b.get(key), path, out, limits)?;
+                walk(a.get(key), b.get(key), path, out, limits, checkpoint)?;
                 path.pop();
             }
         }
         (Some(Value::Array(a)), Some(Value::Array(b))) => {
             for i in 0..a.len().max(b.len()) {
                 path.push(FieldSegment::Index(i));
-                walk(a.get(i), b.get(i), path, out, limits)?;
+                walk(a.get(i), b.get(i), path, out, limits, checkpoint)?;
                 path.pop();
             }
         }
@@ -101,7 +103,7 @@ fn walk(
         }),
     }
     if out.len() > limits.max_results {
-        return Err(invalid("field diff result budget exceeded"));
+        return Err(crate::jobs::limited("field diff result budget exceeded"));
     }
     Ok(())
 }
@@ -110,12 +112,28 @@ pub fn compare_records(
     after: &ExtractionRecord,
     limits: AnalysisLimits,
 ) -> io::Result<RecordDiff> {
+    compare_records_controlled(before, after, limits, || Ok(()))
+}
+pub(crate) fn compare_records_controlled(
+    before: &ExtractionRecord,
+    after: &ExtractionRecord,
+    limits: AnalysisLimits,
+    mut checkpoint: impl FnMut() -> io::Result<()>,
+) -> io::Result<RecordDiff> {
+    checkpoint()?;
     check_record(before, limits)?;
     check_record(after, limits)?;
     let a = view(before);
     let b = view(after);
     let mut fields = vec![];
-    walk(Some(&a), Some(&b), &mut vec![], &mut fields, limits)?;
+    walk(
+        Some(&a),
+        Some(&b),
+        &mut vec![],
+        &mut fields,
+        limits,
+        &mut checkpoint,
+    )?;
     let mut grouped: BTreeMap<CanonicalKey, (Vec<NormalizedClaim>, Vec<NormalizedClaim>)> =
         BTreeMap::new();
     for c in &before.claims {
@@ -127,6 +145,7 @@ pub fn compare_records(
     let mut claims = vec![];
     let mut comparisons = 0usize;
     for (key, (a, b)) in grouped {
+        checkpoint()?;
         if a == b {
             continue;
         }
@@ -135,9 +154,12 @@ pub fn compare_records(
         for first in &a {
             let mut found = None;
             for (i, second) in b.iter().enumerate() {
+                checkpoint()?;
                 comparisons += 1;
                 if comparisons > limits.max_comparisons {
-                    return Err(invalid("claim diff comparison budget exceeded"));
+                    return Err(crate::jobs::limited(
+                        "claim diff comparison budget exceeded",
+                    ));
                 }
                 if !taken.contains(&i)
                     && relation(&first.value, &second.value) == ValueRelation::Equivalent
@@ -176,7 +198,7 @@ pub fn compare_records(
         claims,
     };
     if out.fields.len().saturating_add(out.claims.len()) > limits.max_results {
-        return Err(invalid("record diff result budget exceeded"));
+        return Err(crate::jobs::limited("record diff result budget exceeded"));
     }
     serde_json::to_writer(
         crate::LimitedWriter::new(io::sink(), limits.max_bytes),

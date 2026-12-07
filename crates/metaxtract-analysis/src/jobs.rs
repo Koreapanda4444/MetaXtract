@@ -247,7 +247,7 @@ pub(crate) fn decode<T: serde::de::DeserializeOwned>(value: &str) -> io::Result<
 pub struct ScopedJob {
     pub(crate) conn: Connection,
     _file: tempfile::NamedTempFile,
-    source_reader: CaseWorkspace,
+    pub(crate) source_reader: CaseWorkspace,
     source_version: u64,
     source_file: (
         u64,
@@ -680,6 +680,41 @@ impl Builder {
     pub fn records(
         &mut self,
         case: &CaseWorkspace,
+        consume: impl FnMut(&mut Self, i64, u64, ExtractionRecord) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let query = self
+            .job
+            .summary
+            .scope
+            .query
+            .clone()
+            .ok_or_else(|| invalid("missing internal query scope"))?;
+        self.records_query(case, &query, consume)
+    }
+    pub fn include_query(&mut self, query: &SearchQuery) -> io::Result<()> {
+        self.job.summary.total_records_known = false;
+        self.control.total_known.store(false, Ordering::Relaxed);
+        query.validate()?;
+        encoded_size(query, self.job.summary.limits.record_limits().max_bytes)?;
+        self.checkpoint()?;
+        let count = self.job.source_reader.count_search(query)?;
+        self.job.summary.total_records = self
+            .job
+            .summary
+            .total_records
+            .checked_add(count)
+            .ok_or_else(|| limited("analysis input count overflow"))?;
+        self.control
+            .total
+            .store(self.job.summary.total_records, Ordering::Relaxed);
+        self.job.summary.total_records_known = true;
+        self.control.total_known.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+    pub fn records_query(
+        &mut self,
+        case: &CaseWorkspace,
+        query: &SearchQuery,
         mut consume: impl FnMut(&mut Self, i64, u64, ExtractionRecord) -> io::Result<()>,
     ) -> io::Result<()> {
         let mut cursor = None;
@@ -688,16 +723,10 @@ impl Builder {
             self.job.summary.scope.check_case(case)?;
             self.job.source_current()?;
             // A header page is small; record blobs are bounded before allocation.
-            let page = self.job.source_reader.search_records(
-                self.job
-                    .summary
-                    .scope
-                    .query
-                    .as_ref()
-                    .ok_or_else(|| invalid("missing internal query scope"))?,
-                cursor.as_ref(),
-                64,
-            )?;
+            let page = self
+                .job
+                .source_reader
+                .search_records(query, cursor.as_ref(), 64)?;
             for header in page.items {
                 self.checkpoint()?;
                 let limits = self.job.summary.limits;
