@@ -468,6 +468,7 @@ impl ScopedJob {
             Err(e) => Err(e),
         };
         builder.job.summary.status = match result {
+            Ok(()) if builder.job.summary.status == JobStatus::NotRun => JobStatus::NotRun,
             Ok(()) => JobStatus::Complete,
             Err(error) => {
                 let state = if error.kind() == io::ErrorKind::Interrupted {
@@ -587,6 +588,25 @@ impl ScopedJob {
     }
 }
 impl Builder {
+    pub fn not_run(&mut self, reason: &str) {
+        self.job.summary.status = JobStatus::NotRun;
+        self.job.summary.reason = Some(reason.into());
+    }
+    pub fn compare(&mut self, amount: u64) -> io::Result<()> {
+        self.checkpoint()?;
+        if amount
+            > self
+                .job
+                .summary
+                .limits
+                .max_comparisons
+                .saturating_sub(self.job.summary.comparisons)
+        {
+            return Err(limited("analysis comparison budget reached"));
+        }
+        self.job.summary.comparisons += amount;
+        Ok(())
+    }
     pub fn checkpoint(&self) -> io::Result<()> {
         self.control.checkpoint()?;
         if self.started.elapsed().as_millis()

@@ -74,12 +74,12 @@ pub fn exact(records: &[ExtractionRecord], limits: AnalysisLimits) -> io::Result
     }
     Ok(out)
 }
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ContentFingerprint {
-    path: EvidencePath,
-    sha256: Vec<u8>,
-    size_bytes: u64,
-    chunks: BTreeSet<[u8; 32]>,
+    pub(crate) path: EvidencePath,
+    pub(crate) sha256: Vec<u8>,
+    pub(crate) size_bytes: u64,
+    pub(crate) chunks: BTreeSet<[u8; 32]>,
 }
 impl ContentFingerprint {
     pub fn path(&self) -> &EvidencePath {
@@ -218,7 +218,7 @@ pub fn near(
     });
     Ok(out)
 }
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct VisualFingerprint {
     pub path: EvidencePath,
     pub stream: Option<String>,

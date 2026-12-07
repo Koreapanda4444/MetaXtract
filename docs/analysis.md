@@ -202,8 +202,9 @@ let receipt = metaxtract_analysis::reporting::write_report(
 
 ## Scoped analysis jobs
 
-The Rust `analysis::scoped` API runs timeline, findings and recorded-hash duplicate
-analyses independently. A request fixes the case identity, revision, audit anchor,
+The Rust `analysis::scoped` API runs timeline, findings, recorded-hash duplicates,
+visual similarity, geography and caller-supplied content fingerprints independently.
+A request fixes the case identity, revision, audit anchor,
 scan, query and relevant options. Results live in private SQLite indexes with
 bounded pages; duplicate group membership is paged separately and retains case
 record IDs. Completion, cancellation, limits and failure are distinct. A stopped
@@ -216,3 +217,16 @@ bytes, comparisons and one overall deadline. Resident-buffer limits are not an O
 RSS measurement. Failed verification has unavailable verification counters rather
 than fabricated totals. Redaction is applied before deriving analysis inputs, and
 public redacted pages withhold the original query/options.
+
+Visual candidate partitions are exact for the configured 64-bit Hamming distance;
+matching buckets still undergo the existing full-distance test. Geography uses
+three-dimensional sphere cells and the same spherical distance, radius-connected
+components, centroid and track rules. Accepted edges are applied in legacy order.
+Locations, cluster members, track members and outliers have separate bounded pages.
+Content candidates share a recorded content chunk and retain the exact Jaccard
+score; a zero threshold includes disjoint candidates too. Content fingerprints
+must match recorded evidence identity and hash. With no permitted supplied
+fingerprints that job is `NotRun`, not an empty completed verification. Redaction
+can withhold previews/content fingerprints before any candidate computation.
+Dense inputs can reach comparison, output or scratch limits; their status never
+claims full coverage. Candidate inspection also consumes comparison budget.

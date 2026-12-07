@@ -20,6 +20,7 @@ pub mod redaction;
 pub mod relationships;
 pub mod reporting;
 pub mod scoped;
+mod scoped_candidates;
 pub mod search;
 pub mod timestamp;
 pub mod validation;

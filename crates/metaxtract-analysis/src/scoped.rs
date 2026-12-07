@@ -1,5 +1,8 @@
 //! Algorithms over one fixed search scope. Disk membership tables and output
 //! pages separate dataset size from display size and resident record storage.
+pub use crate::scoped_candidates::{
+    ClusterHeader, ContentMatch, Location, SampleMember, TrackHeader, VisualMatch,
+};
 use crate::{
     invalid,
     jobs::{Builder, JobControl, JobLimits, ScopedJob, SortKey, decode, encode, sql},
@@ -17,6 +20,9 @@ pub enum AnalysisKind {
     Timeline,
     Findings,
     ExactDuplicates,
+    VisualSimilarity,
+    Geographic,
+    ContentSimilarity,
 }
 impl AnalysisKind {
     pub fn name(self) -> &'static str {
@@ -24,17 +30,58 @@ impl AnalysisKind {
             Self::Timeline => "timeline",
             Self::Findings => "findings",
             Self::ExactDuplicates => "exact_duplicates",
+            Self::VisualSimilarity => "visually_similar",
+            Self::Geographic => "geographic",
+            Self::ContentSimilarity => "content_similar",
         }
     }
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AnalysisOptions {
     pub redaction: Option<redaction::RedactionProfile>,
+    pub visual_hamming_distance: u8,
+    pub content_threshold_millis: u16,
+    pub cluster_radius_meters: f64,
+    pub cluster_min_members: u64,
+    pub track_groups: std::collections::BTreeMap<String, String>,
+    pub track_max_gap_seconds: u64,
+    pub track_max_speed_mps: f64,
+}
+impl Default for AnalysisOptions {
+    fn default() -> Self {
+        Self {
+            redaction: None,
+            visual_hamming_distance: 8,
+            content_threshold_millis: 800,
+            cluster_radius_meters: 100.0,
+            cluster_min_members: 2,
+            track_groups: Default::default(),
+            track_max_gap_seconds: 86400,
+            track_max_speed_mps: 100.0,
+        }
+    }
 }
 impl AnalysisOptions {
-    pub fn scope(&self, _kind: AnalysisKind) -> Value {
-        serde_json::json!({"redaction":self.redaction})
+    pub fn scope(&self, kind: AnalysisKind) -> Value {
+        let mut value = serde_json::json!({"redaction":self.redaction});
+        match kind {
+            AnalysisKind::VisualSimilarity => {
+                value["hamming_distance"] = self.visual_hamming_distance.into()
+            }
+            AnalysisKind::ContentSimilarity => {
+                value["threshold_millis"] = self.content_threshold_millis.into()
+            }
+            AnalysisKind::Geographic => {
+                value["radius_meters"] = self.cluster_radius_meters.into();
+                value["min_members"] = self.cluster_min_members.into();
+                value["track_groups"] = serde_json::json!(self.track_groups);
+                value["track_max_gap_seconds"] = self.track_max_gap_seconds.into();
+                value["track_max_speed_mps"] = self.track_max_speed_mps.into();
+            }
+            _ => {}
+        }
+        value
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -79,9 +126,25 @@ pub fn run(
     limits: JobLimits,
     control: JobControl,
 ) -> io::Result<ScopedJob> {
+    run_with_fingerprints(case, query, kind, options, limits, control, |_| Ok(None))
+}
+/// Fingerprints must come from caller-opened, identity-verified evidence. The
+/// analysis layer never opens paths or fetches external material itself.
+pub fn run_with_fingerprints(
+    case: &CaseWorkspace,
+    query: &SearchQuery,
+    kind: AnalysisKind,
+    options: &AnalysisOptions,
+    limits: JobLimits,
+    control: JobControl,
+    mut fingerprint: impl FnMut(
+        &ExtractionRecord,
+    ) -> io::Result<Option<crate::duplicates::ContentFingerprint>>,
+) -> io::Result<ScopedJob> {
     if let Some(profile) = &options.redaction {
         profile.validate()?;
     }
+    crate::scoped_candidates::validate(kind, options)?;
     ScopedJob::build(
         case,
         query,
@@ -90,21 +153,45 @@ pub fn run(
         limits,
         control,
         |builder| {
+            crate::scoped_candidates::initialize(builder, kind)?;
             if kind == AnalysisKind::ExactDuplicates {
                 builder.job.conn.execute_batch("CREATE TABLE exact_seen(path TEXT PRIMARY KEY); CREATE TABLE exact_values(algorithm TEXT,digest TEXT,size BLOB,path TEXT,path_json TEXT,record_id INTEGER,PRIMARY KEY(algorithm,digest,path)); CREATE INDEX exact_sizes ON exact_values(algorithm,digest,size,path);").map_err(sql)?;
             }
             builder.records(case, |builder, id, ordinal, record| {
+                // Authenticate an externally supplied fingerprint against the
+                // original before projecting its permitted derivative inputs.
+                let content = if kind == AnalysisKind::ContentSimilarity {
+                    let content = fingerprint(&record)?;
+                    if content.as_ref().is_some_and(|f| !f.matches_record(&record)) {
+                        return Err(invalid(
+                            "content fingerprint does not match recorded evidence",
+                        ));
+                    }
+                    content
+                } else {
+                    None
+                };
                 let record = prepare(record, ordinal, options, limits.record_limits())?;
                 builder.count(&format!("records.{:?}", record.status), 1);
                 match kind {
                     AnalysisKind::Timeline => timeline(builder, &record),
                     AnalysisKind::Findings => findings(builder, ordinal, &record),
                     AnalysisKind::ExactDuplicates => exact_input(builder, id, &record),
+                    AnalysisKind::VisualSimilarity => {
+                        crate::scoped_candidates::visual_input(builder, id, &record, options)
+                    }
+                    AnalysisKind::Geographic => {
+                        crate::scoped_candidates::geo_input(builder, id, &record)
+                    }
+                    AnalysisKind::ContentSimilarity => crate::scoped_candidates::content_input(
+                        builder, id, &record, content, options,
+                    ),
                 }
             })?;
             if kind == AnalysisKind::ExactDuplicates {
                 exact_output(builder)?;
             }
+            crate::scoped_candidates::finish(builder, kind, options)?;
             Ok(())
         },
     )
@@ -482,6 +569,7 @@ mod tests {
         profile.omit_filesystem_times = true;
         let options = AnalysisOptions {
             redaction: Some(profile),
+            ..Default::default()
         };
         let mut selected = query.clone();
         selected.records.path_prefix = Some("private/".into());
