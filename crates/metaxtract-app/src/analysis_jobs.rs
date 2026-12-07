@@ -91,13 +91,81 @@ impl Read for CheckedReader<'_> {
         Ok(n)
     }
 }
+pub(crate) struct FingerprintSource {
+    content_source: Option<PathBuf>,
+    limits: JobLimits,
+    root: Option<std::sync::Arc<ScanRoot>>,
+}
+impl FingerprintSource {
+    pub(crate) fn new(content_source: Option<PathBuf>, limits: JobLimits) -> Self {
+        Self {
+            content_source,
+            limits,
+            root: None,
+        }
+    }
+    pub(crate) fn fingerprint(
+        &mut self,
+        record: &ExtractionRecord,
+        control: &JobControl,
+        remaining: u64,
+    ) -> io::Result<Option<analysis::duplicates::ContentFingerprint>> {
+        control.checkpoint_with_limits(self.limits)?;
+        let Some(path) = &self.content_source else {
+            return Ok(None);
+        };
+        if record.source.kind != SourceKind::File || record.source.path.depth() != 0 {
+            return Ok(None);
+        }
+        if self.root.is_none() {
+            self.root = Some(ScanRoot::open(path, SymlinkPolicy::Skip)?);
+        }
+        let root = self.root.as_ref().expect("initialized explicit source");
+        let mut input = root.open_evidence(record.source.path.root_path())?;
+        if input.stamp.size_bytes != record.source.identity.size_bytes {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "content source size differs from recorded evidence",
+            ));
+        }
+        if input.stamp.size_bytes > remaining {
+            return Err(analysis::jobs::limited(
+                "analysis evidence read budget reached",
+            ));
+        }
+        let mut limits = self.limits.record_limits();
+        limits.max_fields = limits.max_fields.min(limits.max_bytes / 128);
+        let fingerprint = analysis::duplicates::fingerprint_content_with_limit(
+            CheckedReader {
+                file: &mut input.file,
+                control: control.clone(),
+                limits: self.limits,
+                remaining,
+            },
+            record,
+            remaining,
+            limits,
+        )?;
+        control.checkpoint_with_limits(self.limits)?;
+        if FileStamp::read(&input.file)? != input.stamp
+            || root.open_evidence(record.source.path.root_path())?.stamp != input.stamp
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "content source changed during fingerprinting",
+            ));
+        }
+        Ok(Some(fingerprint))
+    }
+}
+
 pub fn run(
     case: &CaseWorkspace,
     request: &AnalysisRequest,
     control: JobControl,
 ) -> io::Result<ScopedJob> {
     request.pin.check(case)?;
-    let mut root = None;
+    let mut source = FingerprintSource::new(request.content_source.clone(), request.limits);
     let job = analysis::scoped::run_with_fingerprints(
         case,
         &request.query,
@@ -105,54 +173,7 @@ pub fn run(
         &request.options,
         request.limits,
         control,
-        |record, control, remaining| {
-            control.checkpoint_with_limits(request.limits)?;
-            let Some(path) = &request.content_source else {
-                return Ok(None);
-            };
-            if record.source.kind != SourceKind::File || record.source.path.depth() != 0 {
-                return Ok(None);
-            }
-            if root.is_none() {
-                root = Some(ScanRoot::open(path, SymlinkPolicy::Skip)?);
-            }
-            let root = root.as_ref().expect("initialized explicit source");
-            let mut input = root.open_evidence(record.source.path.root_path())?;
-            if input.stamp.size_bytes != record.source.identity.size_bytes {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "content source size differs from recorded evidence",
-                ));
-            }
-            if input.stamp.size_bytes > remaining {
-                return Err(analysis::jobs::limited(
-                    "analysis evidence read budget reached",
-                ));
-            }
-            let mut limits = request.limits.record_limits();
-            limits.max_fields = limits.max_fields.min(limits.max_bytes / 128);
-            let fingerprint = analysis::duplicates::fingerprint_content_with_limit(
-                CheckedReader {
-                    file: &mut input.file,
-                    control: control.clone(),
-                    limits: request.limits,
-                    remaining,
-                },
-                record,
-                remaining,
-                limits,
-            )?;
-            control.checkpoint_with_limits(request.limits)?;
-            if FileStamp::read(&input.file)? != input.stamp
-                || root.open_evidence(record.source.path.root_path())?.stamp != input.stamp
-            {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "content source changed during fingerprinting",
-                ));
-            }
-            Ok(Some(fingerprint))
-        },
+        |record, control, remaining| source.fingerprint(record, control, remaining),
     )?;
     if job.summary().scope.case_id != request.pin.case_id
         || job.summary().scope.revision != request.pin.revision

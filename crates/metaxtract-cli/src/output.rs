@@ -12,6 +12,9 @@ pub fn write(value: &Value, pretty: bool) -> io::Result<()> {
     stdout.flush()
 }
 pub fn error_code(e: &io::Error) -> i32 {
+    if metaxtract_app::analysis::jobs::is_resource_limit(e) {
+        return 6;
+    }
     match e.kind() {
         io::ErrorKind::InvalidInput => 2,
         io::ErrorKind::InvalidData => 4,
@@ -20,6 +23,9 @@ pub fn error_code(e: &io::Error) -> i32 {
     }
 }
 pub fn error_kind(e: &io::Error) -> &'static str {
+    if metaxtract_app::analysis::jobs::is_resource_limit(e) {
+        return "resource_limit";
+    }
     match e.kind() {
         io::ErrorKind::InvalidInput => "invalid_input",
         io::ErrorKind::InvalidData => "invalid_data",
@@ -31,6 +37,9 @@ pub fn error_kind(e: &io::Error) -> &'static str {
     }
 }
 pub fn result_code(v: &Value) -> i32 {
+    if v.pointer("/signed_manifest/status").and_then(Value::as_str) == Some("Partial") {
+        return 6;
+    }
     if v.get("verified").and_then(Value::as_bool) == Some(false) {
         return 4;
     }

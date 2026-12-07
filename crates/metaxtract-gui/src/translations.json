@@ -596,5 +596,6 @@
   "Unresolved times": "시간 미확인",
   "View members": "구성원 보기",
   "Visual similarity": "시각 유사도",
-  "Working buffer bytes": "작업 버퍼 바이트"
+  "Working buffer bytes": "작업 버퍼 바이트",
+  "Include verified content similarity": "원본을 검증한 내용 유사도 포함"
 }

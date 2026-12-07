@@ -164,6 +164,9 @@ impl eframe::App for Desktop {
             self.analysis.c2pa.cancel_active();
             self.analysis.relationships.cancel_active();
             self.analysis.scoped.cancel();
+            if let Some(c) = &self.workflows.report_control {
+                c.cancel();
+            }
             self.search.disk_comparison.slot.cancel();
             self.scan.close_when_idle = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);

@@ -5,6 +5,7 @@ pub mod batch_sanitize;
 pub mod c2pa;
 pub mod monitor;
 pub mod preview;
+pub mod report;
 pub mod sanitize;
 pub mod scan;
 pub mod workflows;

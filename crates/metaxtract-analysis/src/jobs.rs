@@ -73,6 +73,7 @@ pub struct JobControl {
     processed: Arc<AtomicU64>,
     results: Arc<AtomicU64>,
     evidence_bytes: Arc<AtomicU64>,
+    deadline_ms: Arc<AtomicU64>,
 }
 impl Default for JobControl {
     fn default() -> Self {
@@ -84,6 +85,7 @@ impl Default for JobControl {
             processed: Default::default(),
             results: Default::default(),
             evidence_bytes: Default::default(),
+            deadline_ms: Arc::new(AtomicU64::new(u64::MAX)),
         }
     }
 }
@@ -108,7 +110,13 @@ impl JobControl {
     }
     pub fn checkpoint_with_limits(&self, limits: JobLimits) -> io::Result<()> {
         self.checkpoint()?;
-        if self.started.elapsed().as_millis() >= u128::from(limits.max_wall_time_ms) {
+        if self.started.elapsed().as_millis()
+            >= u128::from(
+                limits
+                    .max_wall_time_ms
+                    .min(self.deadline_ms.load(Ordering::Relaxed)),
+            )
+        {
             return Err(limited("analysis deadline reached"));
         }
         Ok(())
@@ -237,6 +245,9 @@ impl std::error::Error for Budget {}
 pub fn limited(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, Budget(reason))
 }
+pub fn is_resource_limit(error: &io::Error) -> bool {
+    is_limit(error, 0)
+}
 
 fn is_limit(error: &(dyn std::error::Error + 'static), depth: u8) -> bool {
     if depth > 12 {
@@ -310,7 +321,7 @@ impl ScopedJob {
             metadata.created().ok(),
         ))
     }
-    fn source_current(&self) -> io::Result<()> {
+    pub(crate) fn source_current(&self) -> io::Result<()> {
         self.summary.scope.check_case(&self.source_reader)?;
         if self.source_reader.data_version()? != self.source_version
             || Self::file_stamp(self.source_reader.path())? != self.source_file
@@ -334,6 +345,9 @@ impl ScopedJob {
     ) -> io::Result<Self> {
         let started = *control.started;
         limits.validate()?;
+        control
+            .deadline_ms
+            .fetch_min(limits.max_wall_time_ms, Ordering::Relaxed);
         query.validate()?;
         if operation.is_empty() || operation.len() > 64 {
             return Err(invalid("invalid analysis operation"));
@@ -367,9 +381,11 @@ impl ScopedJob {
         control.results.store(0, Ordering::Relaxed);
         let file = tempfile::NamedTempFile::new()?;
         let mut conn = Connection::open(file.path()).map_err(sql)?;
-        conn.execute_batch(&format!("PRAGMA page_size=4096; PRAGMA max_page_count={}; PRAGMA cache_size=-{}; PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE;
+        // Keep rollback data on disk. Reserving two thirds also accommodates the
+        // rollback journal and bounded sort work instead of a dataset-sized RAM journal.
+        conn.execute_batch(&format!("PRAGMA page_size=4096; PRAGMA max_page_count={}; PRAGMA cache_size=-{}; PRAGMA journal_mode=DELETE; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE;
             CREATE TABLE items(id INTEGER PRIMARY KEY,section TEXT NOT NULL,n0 INTEGER,n1 INTEGER,n2 INTEGER,a TEXT,b TEXT,c TEXT,payload TEXT NOT NULL,record_id INTEGER);
-            CREATE INDEX item_order ON items(section,n0,n1,n2,a,b,c,id); CREATE INDEX item_group ON items(section,a,n0,n1,n2,b,c,id);", limits.max_disk_bytes / 4096, (limits.max_working_bytes / 4096).max(16))).map_err(sql)?;
+            CREATE INDEX item_order ON items(section,n0,n1,n2,a,b,c,id); CREATE INDEX item_group ON items(section,a,n0,n1,n2,b,c,id);", (limits.max_disk_bytes / 3 / 4096).max(4), (limits.max_working_bytes / 4096).max(16))).map_err(sql)?;
         let _ = conn.set_limit(
             rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
             (limits.max_working_bytes / 32).min(i32::MAX as usize) as i32,
@@ -425,6 +441,14 @@ impl ScopedJob {
         let result = builder
             .checkpoint()
             .and_then(|_| {
+                if builder
+                    .job
+                    .source_reader
+                    .scan_info(&builder.job.summary.scope.scan_id)?
+                    .is_none()
+                {
+                    return Err(invalid("analysis scan does not exist"));
+                }
                 let query = builder
                     .job
                     .summary
@@ -561,6 +585,12 @@ impl ScopedJob {
     }
     pub fn temporary_path(&self) -> &Path {
         self._file.path()
+    }
+    pub fn compact_cache(&self) -> io::Result<()> {
+        self.conn
+            .execute_batch("PRAGMA cache_size=-256; PRAGMA shrink_memory;")
+            .map_err(sql)?;
+        self.source_reader.set_read_cache_budget(256 * 1024)
     }
     pub fn page(&self, section: &str, offset: u64, limit: usize) -> io::Result<ResultPage> {
         self.page_group(section, None, offset, limit)
@@ -748,6 +778,14 @@ impl Builder {
         query.validate()?;
         encoded_size(query, self.job.summary.limits.record_limits().max_bytes)?;
         self.checkpoint()?;
+        if self
+            .job
+            .source_reader
+            .scan_info(&query.records.scan_id)?
+            .is_none()
+        {
+            return Err(invalid("comparison baseline scan does not exist"));
+        }
         let count = self.job.source_reader.count_search(query)?;
         self.job.summary.total_records = self
             .job
@@ -784,18 +822,21 @@ impl Builder {
                 if self.job.summary.processed_records >= limits.max_records {
                     return Err(limited("analysis input record limit reached"));
                 }
-                let record = self
+                self.job.summary.partial_record_id = Some(header.id);
+                let (record, read_bytes) = self
                     .job
                     .source_reader
-                    .record_bounded(header.id, limits.record_limits().max_bytes)?
+                    .record_bounded_with_size(
+                        header.id,
+                        limits
+                            .record_limits()
+                            .max_bytes
+                            .min(self.remaining_input_bytes().min(usize::MAX as u64) as usize),
+                    )?
                     .ok_or_else(|| invalid("analysis source record disappeared"))?;
+                self.job.summary.input_bytes += read_bytes as u64;
                 check_record(&record, limits.record_limits())?;
-                let size = encoded_size(&record, limits.record_limits().max_bytes)? as u64;
-                if size > self.remaining_input_bytes() {
-                    return Err(limited("analysis input byte budget reached"));
-                }
-                self.job.summary.input_bytes += size;
-                self.job.summary.partial_record_id = Some(header.id);
+                encoded_size(&record, limits.record_limits().max_bytes)?;
                 let ordinal = self.job.summary.processed_records;
                 consume(self, header.id, ordinal, record)?;
                 self.job.summary.partial_record_id = None;

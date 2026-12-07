@@ -21,7 +21,7 @@ pub enum ReportLanguage {
     Bilingual,
 }
 impl ReportLanguage {
-    fn text(self, en: &str, kr: &str) -> String {
+    pub(crate) fn text(self, en: &str, kr: &str) -> String {
         match self {
             Self::English => en.into(),
             Self::Korean => kr.into(),
@@ -513,7 +513,7 @@ pub fn write_report(
         signature,
     })
 }
-fn write_advanced_tables(
+pub(crate) fn write_advanced_tables(
     w: &mut impl Write,
     language: ReportLanguage,
     advanced: &crate::advanced_verification::AdvancedVerification,

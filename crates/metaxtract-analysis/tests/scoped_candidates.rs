@@ -494,3 +494,128 @@ fn content_inverted_index_preserves_exact_jaccard_and_redaction() {
             .contains("private/")
     );
 }
+
+#[test]
+fn streamed_core_sections_match_the_small_legacy_report_and_label_dense_limits() {
+    use analysis::{
+        reporting::{self, ReportFormat, ReportOptions},
+        streamed_report::{self, ReportControl, ReportLimits},
+    };
+    let records: Vec<_> = (0..8)
+        .map(|i| {
+            let mut r = record(i);
+            preview(
+                &mut r,
+                if i > 5 {
+                    0
+                } else {
+                    (i as u64).wrapping_mul(0x12345678abcdef)
+                },
+            );
+            claim(
+                &mut r,
+                "location.gps",
+                NormalizedValue::GeoPoint(point(37.5 + i as f64 * 0.00001, 127.0)),
+            );
+            claim(
+                &mut r,
+                "metadata.captured",
+                NormalizedValue::Timestamp(
+                    analysis::timestamp::parse_timestamp(
+                        &format!("2025-01-01T00:{i:02}:00Z"),
+                        None,
+                    )
+                    .unwrap(),
+                ),
+            );
+            r.digests.push(ContentDigest {
+                algorithm: DigestAlgorithm::Sha256,
+                bytes: vec![if i == 7 { 0 } else { i as u8 }; 32],
+            });
+            r
+        })
+        .collect();
+    let (temp, case, query) = case(&records);
+    let mut options = ReportOptions::new("Parity report", "Analyst", 1);
+    options.track_groups = records
+        .iter()
+        .map(|r| (r.source.path.to_string(), "explicit-track".into()))
+        .collect();
+    let legacy =
+        reporting::build_report(&case, &query, &options, None, None, Default::default()).unwrap();
+    let mut report = streamed_report::build(
+        &case,
+        &query,
+        &options,
+        None,
+        false,
+        ReportLimits {
+            job: JobLimits {
+                max_working_bytes: 1024 * 1024,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ReportControl::new(),
+        |_, _, _| Ok(None),
+    )
+    .unwrap();
+    let path = temp.path().join("parity.json");
+    report.write(&path, ReportFormat::Json, None).unwrap();
+    let value: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    macro_rules! equal {
+        ($field:ident,$ty:ty) => {
+            assert_eq!(
+                serde_json::to_value(
+                    serde_json::from_value::<$ty>(value[stringify!($field)].clone()).unwrap()
+                )
+                .unwrap(),
+                serde_json::to_value(&legacy.$field).unwrap(),
+                stringify!($field)
+            );
+        };
+    }
+    equal!(timeline, Vec<analysis::provenance::TimelineEvent>);
+    equal!(exact_duplicates, Vec<duplicates::ExactGroup>);
+    equal!(visually_similar, Vec<duplicates::SimilarityMatch>);
+    equal!(locations, Vec<geo::GeoSample>);
+    equal!(clusters, Vec<geo::GeoCluster>);
+    equal!(tracks, geo::Tracks);
+    assert_eq!(value["records"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        value["coverage"]["analyses"]["visually_similar"]["status"],
+        "Complete"
+    );
+    drop(report);
+    let mut limited = streamed_report::build(
+        &case,
+        &query,
+        &options,
+        None,
+        false,
+        ReportLimits {
+            job: JobLimits {
+                max_comparisons: 1,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ReportControl::new(),
+        |_, _, _| Ok(None),
+    )
+    .unwrap();
+    assert_eq!(limited.header()["status"], "Partial");
+    let path = temp.path().join("partial.json");
+    limited.write(&path, ReportFormat::Json, None).unwrap();
+    let value: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(value["records"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        value["coverage"]["analyses"]["timeline"]["status"],
+        "Complete"
+    );
+    assert_eq!(
+        value["coverage"]["analyses"]["visually_similar"]["status"],
+        "LimitReached"
+    );
+    assert!(value["timeline"].as_array().unwrap().len() >= 8);
+}

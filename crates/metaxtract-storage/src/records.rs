@@ -82,6 +82,14 @@ impl CaseWorkspace {
     /// Inspect length inside SQLite before copying/decoding the stored blob.
     /// The limit does not replace the existing checksum and schema validation.
     pub fn record_bounded(&self, id: i64, max_bytes: usize) -> Result<Option<ExtractionRecord>> {
+        self.record_bounded_with_size(id, max_bytes)
+            .map(|v| v.map(|(record, _)| record))
+    }
+    pub fn record_bounded_with_size(
+        &self,
+        id: i64,
+        max_bytes: usize,
+    ) -> Result<Option<(ExtractionRecord, usize)>> {
         // Release the connection before checksumming and decoding a large payload.
         let row: Option<(Vec<u8>, Vec<u8>)> = self
             .lock()?
@@ -125,7 +133,7 @@ impl CaseWorkspace {
             }
             let record = codec::decode(&data, codec::MAX_RECORD_BYTES)?;
             validate(&record)?;
-            Ok(record)
+            Ok((record, data.len()))
         })
         .transpose()
     }

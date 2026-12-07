@@ -26,7 +26,7 @@ fn number<T: std::str::FromStr>(a: &Args, flag: &str, default: T) -> io::Result<
         .transpose()
         .map(|v| v.unwrap_or(default))
 }
-fn limits(a: &Args) -> io::Result<JobLimits> {
+pub(crate) fn limits(a: &Args) -> io::Result<JobLimits> {
     let mut l = JobLimits::default();
     l.max_records = number(a, "max-records", l.max_records)?;
     l.max_input_bytes = number(a, "max-input-bytes", l.max_input_bytes)?;
@@ -38,9 +38,39 @@ fn limits(a: &Args) -> io::Result<JobLimits> {
     l.max_wall_time_ms = number(a, "timeout-ms", l.max_wall_time_ms)?;
     Ok(l)
 }
-struct Progress {
+pub(crate) struct Progress {
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
+}
+pub(crate) fn report_control(
+    a: &Args,
+) -> io::Result<(
+    app::analysis::streamed_report::ReportControl,
+    Option<Progress>,
+)> {
+    let control = app::analysis::streamed_report::ReportControl::new();
+    let signal = control.clone();
+    ctrlc::set_handler(move || signal.cancel()).map_err(io::Error::other)?;
+    let progress = if a.flags.contains_key("progress") {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let view = control.clone();
+        let thread = std::thread::Builder::new()
+            .name("metaxtract-report-progress".into())
+            .spawn(move || {
+                while !stopped.load(Ordering::Relaxed) {
+                    eprintln!("{}", json!({"event":"report","progress":view.progress()}));
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            })?;
+        Some(Progress {
+            stop,
+            thread: Some(thread),
+        })
+    } else {
+        None
+    };
+    Ok((control, progress))
 }
 impl Drop for Progress {
     fn drop(&mut self) {

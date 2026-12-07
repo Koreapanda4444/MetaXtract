@@ -44,6 +44,8 @@ impl PathEntry {
     }
 }
 pub struct WorkflowsUi {
+    pub(crate) report_control: Option<a::streamed_report::ReportControl>,
+    report_content: bool,
     pub(crate) batch: crate::batch_sanitize::BatchSanitizeUi,
     pub(crate) batch_open: bool,
     pub(crate) preset_name: String,
@@ -72,6 +74,8 @@ pub struct WorkflowsUi {
 impl Default for WorkflowsUi {
     fn default() -> Self {
         Self {
+            report_control: None,
+            report_content: false,
             batch: Default::default(),
             batch_open: false,
             preset_name: String::new(),
@@ -97,6 +101,13 @@ impl Default for WorkflowsUi {
             password: app::Zeroizing::new(String::new()),
             result: None,
             after: 0,
+        }
+    }
+}
+impl Drop for WorkflowsUi {
+    fn drop(&mut self) {
+        if let Some(c) = &self.report_control {
+            c.cancel();
         }
     }
 }
@@ -153,6 +164,20 @@ impl Desktop {
         });
     }
     pub fn workflows_view(&mut self, ui: &mut egui::Ui) {
+        if let Some(c) = &self.workflows.report_control {
+            let p = c.progress();
+            ui.label(crate::textf!(
+                "Report phase: {} · {} output bytes",
+                "보고서 단계: {} · 출력 {}바이트",
+                p.phase,
+                p.output_bytes
+            ));
+            if ui.button(crate::i18n::tr("Cancel")).clicked() {
+                c.cancel();
+            }
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         crate::components::heading(ui, crate::i18n::tr("Export and tools"));
         if ui
             .button(crate::textf!(
@@ -258,6 +283,15 @@ impl Desktop {
             ui.label(crate::i18n::tr("3. Destination"));
         }
         let action = self.workflows.action;
+        if action == 2 {
+            ui.checkbox(
+                &mut self.workflows.report_content,
+                crate::i18n::tr("Include verified content similarity"),
+            );
+            if self.workflows.report_content {
+                self.workflow_path_row(ui, Field::Input, crate::i18n::tr("Original evidence root"));
+            }
+        }
         ui.add_space(8.0);
         if matches!(action, 14 | 15) {
             ui.checkbox(
@@ -743,8 +777,27 @@ impl Desktop {
         let property_mask = self.workflows.property_mask;
         let after = self.workflows.after;
         let password = std::mem::take(&mut self.workflows.password);
+        let report_content = self.workflows.report_content;
+        let report_limits = self.analysis.scoped.limits;
+        let report_pin = if action == 2 {
+            match workspace
+                .as_ref()
+                .map(|c| app::analysis_jobs::ScopePin::capture(c))
+                .transpose()
+            {
+                Ok(p) => p,
+                Err(e) => {
+                    self.report_error(e);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let report_control = (action == 2).then(a::streamed_report::ReportControl::new);
+        self.workflows.report_control = report_control.clone();
         self.workflows.result = None;
-        self.task(ctx,crate::i18n::tr(WORKFLOW_LABELS[action]),move || {
+        self.task_with_failure(ctx,crate::i18n::tr(WORKFLOW_LABELS[action]),move || {
             let path=|f:Field|paths.get(&f.index()).ok_or_else(||io::Error::other(crate::i18n::tr("Required path is missing")));
             let case=||workspace.as_ref().ok_or_else(||io::Error::other(crate::i18n::tr("Open a case")));
             let identity=||w::identity(path(Field::Key)?,&name,&password);
@@ -755,11 +808,12 @@ impl Desktop {
                 1=>{w::write_json(path(Field::Output)?,&profile.expect("prepared profile"))?;value(serde_json::json!({"profile_saved":true}))},
                 2=> {
                     let case=case()?;let mut options=w::report_options(&title,&analyst)?;options.redaction=profile;options.language=report_language;
-                    let baseline=if baseline.trim().is_empty(){None}else{Some(app::collect(case,&a::search::parse(&baseline,"")?)?)};
+                    let baseline=if baseline.trim().is_empty(){None}else{Some(a::search::parse(&baseline,"")?)};
                     let signer=if signing{Some(identity()?)}else{None};
                     if signing {let receipt=path(Field::Receipt)?;if receipt.exists() || receipt==path(Field::Output)? {return Err(io::Error::other(crate::i18n::tr("Use a separate new receipt path")));}}
-                    let report=a::reporting::build_report(case,query.as_ref().expect("prepared query"),&options,baseline.as_deref(),None,Default::default())?;
-                    let output=a::reporting::write_report(&report,path(Field::Output)?,if format==0 {a::reporting::ReportFormat::Html}else{a::reporting::ReportFormat::Json},signer.as_ref(),Default::default())?;
+                    let mut request=app::report::ReportRequest::new(case,query.as_ref().expect("prepared query").clone(),options)?;
+                    request.pin=report_pin.ok_or_else(||io::Error::other("missing pinned report scope"))?;request.baseline=baseline;request.content_source=if report_content{Some(path(Field::Input)?.clone())}else{None};request.limits.job=report_limits;request.limits.max_total_input_bytes=report_limits.max_input_bytes;request.limits.max_total_disk_bytes=report_limits.max_disk_bytes;request.limits.max_output_bytes=report_limits.max_result_bytes;
+                    let output=app::report::create(case,&request,path(Field::Output)?,if format==0 {a::reporting::ReportFormat::Html}else{a::reporting::ReportFormat::Json},signer.as_ref(),report_control.expect("prepared report control"))?;
                     if signing {w::write_json(path(Field::Receipt)?,&output)?;}value(output)
                 },
                 3=> {
@@ -783,11 +837,11 @@ impl Desktop {
                 17=>value(serde_json::json!({"purged_entries":app::core::scan::RecordCache::purge_existing(w::cache_path(case()?.path()))?})),
                 _=>{let pem=w::read_text(path(Field::Public)?,16384)?;let registered=case()?.register_public_identity(&name,&pem)?;value(serde_json::json!({"registered":registered,"identities":case()?.identities(None,128)?}))}
             }
-        },|s,out|match out {
+        },|s,out|{s.workflows.report_control=None;match out {
             Outcome::Value(v)=>s.workflows.result=Some(v),
             Outcome::Open(case,info,history)=>s.loaded(case,info,history),
             Outcome::Imported(v,info,history,scan)=>{s.info=Some(info);s.scans=history.items;s.history_next=history.next;s.active_scan=scan;s.records=Default::default();s.analysis.metrics_loaded=false;s.workflows.result=Some(v);}
-        });
+        }},|s,_|s.workflows.report_control=None);
     }
 }
 

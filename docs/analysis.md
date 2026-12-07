@@ -241,3 +241,30 @@ distinguish `Missing`, `Null` and `Value`, including changes to observation prov
 The legacy slice-based comparison API and case storage format remain readable.
 Redacted comparisons derive their indexes from projected metadata and use stable
 private aliases across both sides; omitting digests also withholds hash relocations.
+
+## Sequential investigation reports
+
+GUI/CLI reports use `metaxtract-investigation-report-v2`. Selected records, advanced
+verification, timeline, findings, duplicate groups, spatial components and tracks
+are read sequentially from private job stores. There is no whole-case record/result
+vector. Group members and comparison details retain their existing meaning and
+supporting record/observation IDs. Current-scan redaction aliases agree across the
+sections. The public v1 report builder and existing report receipts remain usable;
+v2 files retain the same authenticated digest receipt contract.
+
+Every requested analysis has its own status, reason, counts and resource limits.
+A limited optional analysis leaves completed sections intact and makes the report
+`Partial`. Metadata projection and case integrity must complete; corrupt/stale
+sources, overall cancellation or an essential budget failure prevent publication.
+Output is streamed, hashed and optionally signed before an atomic new-file publish;
+source checks run again immediately before publication. Existing destinations stay
+untouched. Redaction precedes all cached and advanced derivation, including PDF
+history and C2PA/certificate summaries. Original source files are never embedded.
+
+Working-cache limits apply per active job; completed caches are shrunk. Aggregate
+payload reads and retained scratch space, output bytes and one report deadline are
+separate limits. SQLite rollback data stays on disk with reserved scratch capacity.
+`observed_scratch_peak_bytes_at_metrics_write` describes measured scratch snapshots
+at that point, not an OS RSS measurement or an exhaustive filesystem high-water mark.
+Metadata input counters charge bounded stored payload bytes and final verification;
+explicit content reads also charge their actual bytes, including before failure.

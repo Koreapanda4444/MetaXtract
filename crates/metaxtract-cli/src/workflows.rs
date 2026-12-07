@@ -295,7 +295,7 @@ pub fn run(args: &Args) -> io::Result<Value> {
                 .transpose()?;
             let baseline = args
                 .flag("baseline")
-                .map(|id| app::collect(&case, &a::search::parse(&id, "")?))
+                .map(|id| a::search::parse(&id, ""))
                 .transpose()?;
             let format = match args.flag("format").as_deref().unwrap_or("html") {
                 "html" => a::reporting::ReportFormat::Html,
@@ -312,20 +312,24 @@ pub fn run(args: &Args) -> io::Result<Value> {
             if receipt.as_ref().is_some_and(|p| p.exists()) {
                 return Err(invalid("receipt destination exists"));
             }
-            let report = a::reporting::build_report(
+            let mut request = app::report::ReportRequest::new(&case, q, options)?;
+            request.baseline = baseline;
+            request.content_source = args.flag_path("source-root");
+            request.limits.job = crate::analysis_cli::limits(args)?;
+            request.limits.max_total_input_bytes = request.limits.job.max_input_bytes;
+            request.limits.max_total_disk_bytes = request.limits.job.max_disk_bytes;
+            request.limits.max_output_bytes = request.limits.job.max_result_bytes;
+            if args.flag("timeout-ms").is_some() {
+                request.limits.max_wall_time_ms = request.limits.job.max_wall_time_ms;
+            }
+            let (control, _progress) = crate::analysis_cli::report_control(args)?;
+            let out = app::report::create(
                 &case,
-                &q,
-                &options,
-                baseline.as_deref(),
-                None,
-                Default::default(),
-            )?;
-            let out = a::reporting::write_report(
-                &report,
-                args.path(3)?,
+                &request,
+                &args.path(3)?,
                 format,
                 identity.as_ref(),
-                Default::default(),
+                control,
             )?;
             if let Some(path) = receipt {
                 w::write_json(&path, &out)?;

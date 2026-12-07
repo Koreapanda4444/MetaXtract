@@ -321,3 +321,160 @@ fn html_json_use_filtered_redacted_evidence_without_reintroducing_history_or_ide
         }
     }
 }
+
+#[test]
+fn streamed_reports_preserve_advanced_privacy_states_and_existing_signed_receipts() {
+    use analysis::streamed_report::{self, ReportControl};
+    let directory = tempfile::tempdir().unwrap();
+    let case = CaseWorkspace::create(
+        directory.path().join("stream.mxcase"),
+        "Streaming advanced regression",
+    )
+    .unwrap();
+    let scan = case.begin_scan("PRIVATE_SOURCE_ROOT", "tests").unwrap();
+    let id = case.append_record(&scan, &evidence()).unwrap();
+    case.finish_scan(&scan, ScanStatus::Completed).unwrap();
+    let query = SearchQuery::new(&scan, SearchExpression::All(vec![]));
+    let mut options = ReportOptions::new("Report <script>unsafe</script>", "Analyst", 1);
+    let mut profile = analysis::redaction::RedactionProfile::privacy();
+    profile.hide_paths = true;
+    profile.omit_digests = true;
+    options.redaction = Some(profile);
+    options.expected_anchor = Some(case.audit_head().unwrap());
+    let signer = metaxtract_storage::SigningIdentity::generate("Test signer").unwrap();
+    let pem = signer.public_pem().unwrap();
+    for language in [
+        ReportLanguage::English,
+        ReportLanguage::Korean,
+        ReportLanguage::Bilingual,
+    ] {
+        options.language = language;
+        let mut report = streamed_report::build(
+            &case,
+            &query,
+            &options,
+            None,
+            false,
+            Default::default(),
+            ReportControl::new(),
+            |_, _, _| Ok(None),
+        )
+        .unwrap();
+        assert_eq!(report.header()["status"], "Complete");
+        assert_eq!(
+            report.header()["coverage"]["analyses"]["content_similar"]["status"],
+            "NotRun"
+        );
+        for format in [ReportFormat::Json, ReportFormat::Html] {
+            let output = directory
+                .path()
+                .join(format!("stream-{language:?}-{format:?}.txt"));
+            let receipt = report.write(&output, format, Some(&signer)).unwrap();
+            assert_eq!(
+                verify_report(
+                    std::fs::File::open(&output).unwrap(),
+                    &receipt,
+                    &pem,
+                    Default::default()
+                )
+                .unwrap(),
+                signer.fingerprint()
+            );
+            let data = std::fs::read_to_string(&output).unwrap();
+            for withheld in [
+                "PRIVATE_HISTORICAL_AUTHOR",
+                "PRIVATE_CERTIFICATE_SUBJECT",
+                "PRIVATE_CERTIFICATE_FINGERPRINT",
+                "private/alice.pdf",
+                "PRIVATE_SOURCE_ROOT",
+            ] {
+                assert!(
+                    !data.contains(withheld),
+                    "streamed privacy bypass: {withheld}"
+                );
+            }
+            assert!(data.contains("invalid_asset_hash"));
+            assert!(data.contains("valid_for_supported_cose_profile"));
+            if matches!(format, ReportFormat::Json) {
+                let json: serde_json::Value = serde_json::from_str(&data).unwrap();
+                assert_eq!(json["records"][0]["case_record_id"], id);
+                assert_eq!(json["format"], "metaxtract-investigation-report-v2");
+                assert_eq!(json["advanced_verification"][0]["redaction_applied"], true);
+            } else {
+                assert!(!data.contains("<script>unsafe</script>"));
+                assert!(data.contains("&lt;script&gt;unsafe&lt;/script&gt;"));
+                assert!(data.contains("href=\"#record-1\""));
+            }
+        }
+        let paths = report.temporary_paths();
+        drop(report);
+        assert!(paths.iter().all(|p| !p.exists()));
+    }
+}
+
+#[test]
+fn streamed_output_cancel_limits_case_changes_and_collisions_do_not_publish_files() {
+    use analysis::streamed_report::{self, ReportControl, ReportLimits};
+    let dir = tempfile::tempdir().unwrap();
+    let case =
+        CaseWorkspace::create(dir.path().join("case.mxcase"), "Atomic streamed report").unwrap();
+    let scan = case.begin_scan("synthetic", "tests").unwrap();
+    case.append_record(&scan, &evidence()).unwrap();
+    case.finish_scan(&scan, ScanStatus::Completed).unwrap();
+    let q = SearchQuery::new(scan, SearchExpression::All(vec![]));
+    let options = ReportOptions::new("Report", "Analyst", 1);
+    let control = ReportControl::new();
+    let mut report = streamed_report::build(
+        &case,
+        &q,
+        &options,
+        None,
+        false,
+        Default::default(),
+        control.clone(),
+        |_, _, _| Ok(None),
+    )
+    .unwrap();
+    control.cancel();
+    let output = dir.path().join("cancel.json");
+    assert!(report.write(&output, ReportFormat::Json, None).is_err());
+    assert!(!output.exists());
+    drop(report);
+    let mut report = streamed_report::build(
+        &case,
+        &q,
+        &options,
+        None,
+        false,
+        ReportLimits {
+            max_output_bytes: 10,
+            ..Default::default()
+        },
+        ReportControl::new(),
+        |_, _, _| Ok(None),
+    )
+    .unwrap();
+    let output = dir.path().join("limited.json");
+    assert!(report.write(&output, ReportFormat::Json, None).is_err());
+    assert!(!output.exists());
+    drop(report);
+    let mut report = streamed_report::build(
+        &case,
+        &q,
+        &options,
+        None,
+        false,
+        Default::default(),
+        ReportControl::new(),
+        |_, _, _| Ok(None),
+    )
+    .unwrap();
+    let existing = dir.path().join("existing.json");
+    std::fs::write(&existing, b"original").unwrap();
+    assert!(report.write(&existing, ReportFormat::Json, None).is_err());
+    assert_eq!(std::fs::read(&existing).unwrap(), b"original");
+    case.begin_scan("new revision", "test").unwrap();
+    let output = dir.path().join("stale.json");
+    assert!(report.write(&output, ReportFormat::Json, None).is_err());
+    assert!(!output.exists());
+}

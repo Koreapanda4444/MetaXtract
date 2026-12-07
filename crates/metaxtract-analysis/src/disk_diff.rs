@@ -24,6 +24,8 @@ pub struct ComparisonOptions {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Change {
+    #[serde(default)]
+    pub detail_input_bytes: u64,
     pub before_path: EvidencePath,
     pub after_path: EvidencePath,
     pub before_record_id: i64,
@@ -79,6 +81,12 @@ impl Comparison {
     pub fn temporary_path(&self) -> &std::path::Path {
         self.job.temporary_path()
     }
+    pub(crate) fn source_current(&self) -> io::Result<()> {
+        self.job.source_current()
+    }
+    pub fn compact_cache(&self) -> io::Result<()> {
+        self.job.compact_cache()
+    }
     pub fn page(&self, section: &str, offset: u64, limit: usize) -> io::Result<ResultPage> {
         self.job.page(section, offset, limit)
     }
@@ -125,20 +133,37 @@ impl Comparison {
             Ok(())
         };
         checkpoint()?;
-        let before = self
+        if change.detail_input_bytes > limits.max_input_bytes {
+            return Err(limited("comparison detail input byte budget reached"));
+        }
+        let (before, before_bytes) = self
             .job
             .source_reader
-            .record_bounded(before_id, limits.record_limits().max_bytes)?
+            .record_bounded_with_size(
+                before_id,
+                limits
+                    .record_limits()
+                    .max_bytes
+                    .min(limits.max_input_bytes.min(usize::MAX as u64) as usize),
+            )?
             .ok_or_else(|| invalid("comparison source disappeared"))?;
         checkpoint()?;
-        let after = self
+        let (after, after_bytes) = self
             .job
             .source_reader
-            .record_bounded(after_id, limits.record_limits().max_bytes)?
+            .record_bounded_with_size(
+                after_id,
+                limits.record_limits().max_bytes.min(
+                    limits
+                        .max_input_bytes
+                        .saturating_sub(before_bytes as u64)
+                        .min(usize::MAX as u64) as usize,
+                ),
+            )?
             .ok_or_else(|| invalid("comparison source disappeared"))?;
-        let input_bytes = (encoded_size(&before, limits.record_limits().max_bytes)?
-            + encoded_size(&after, limits.record_limits().max_bytes)?)
-            as u64;
+        encoded_size(&before, limits.record_limits().max_bytes)?;
+        encoded_size(&after, limits.record_limits().max_bytes)?;
+        let input_bytes = (before_bytes + after_bytes) as u64;
         if input_bytes > limits.max_input_bytes {
             return Err(limited("comparison detail input byte budget reached"));
         }
@@ -244,11 +269,11 @@ pub fn compare(
         |b| {
             b.include_query(before)?;
             b.job.conn.execute_batch("CREATE TABLE diff_alias(path TEXT PRIMARY KEY,id INTEGER UNIQUE); CREATE TABLE diff_entries(side INTEGER,path TEXT,record_id INTEGER,alias TEXT,sha BLOB,size BLOB,presentation TEXT,unmatched INTEGER DEFAULT 0,moved INTEGER DEFAULT 0,PRIMARY KEY(side,path)); CREATE INDEX diff_hash ON diff_entries(side,unmatched,sha,size,path); CREATE TABLE diff_groups(side INTEGER,sha BLOB,size BLOB,n INTEGER,path TEXT,record_id INTEGER,PRIMARY KEY(side,sha,size)); CREATE TABLE diff_pairs(before_id INTEGER,after_id INTEGER,payload TEXT,detail_sha256 TEXT,PRIMARY KEY(before_id,after_id));").map_err(sql)?;
-            b.records_query(case, before, |b, id, _, record| {
-                input(b, 0, id, record, options)
-            })?;
             b.records_query(case, after, |b, id, _, record| {
                 input(b, 1, id, record, options)
+            })?;
+            b.records_query(case, before, |b, id, _, record| {
+                input(b, 0, id, record, options)
             })?;
             common(b, options)?;
             b.job.conn.execute("UPDATE diff_entries AS e SET unmatched=NOT EXISTS(SELECT 1 FROM diff_entries other WHERE other.side=1-e.side AND other.path=e.path)",[]).map_err(sql)?;
@@ -325,24 +350,23 @@ fn input(
     );
     Ok(())
 }
-fn load(b: &mut Builder, id: i64) -> io::Result<ExtractionRecord> {
+fn load(b: &mut Builder, id: i64) -> io::Result<(ExtractionRecord, usize)> {
     b.checkpoint()?;
     let limits = b.job.summary.limits;
-    let r = b
+    let (r, bytes) = b
         .job
         .source_reader
-        .record_bounded(id, limits.record_limits().max_bytes)?
+        .record_bounded_with_size(
+            id,
+            limits
+                .record_limits()
+                .max_bytes
+                .min(b.remaining_input_bytes().min(usize::MAX as u64) as usize),
+        )?
         .ok_or_else(|| invalid("comparison source disappeared"))?;
-    let bytes = encoded_size(&r, limits.record_limits().max_bytes)? as u64;
-    if bytes
-        > limits
-            .max_input_bytes
-            .saturating_sub(b.job.summary.input_bytes)
-    {
-        return Err(limited("comparison input read budget reached"));
-    }
-    b.job.summary.input_bytes += bytes;
-    Ok(r)
+    b.job.summary.input_bytes += bytes as u64;
+    encoded_size(&r, limits.record_limits().max_bytes)?;
+    Ok((r, bytes))
 }
 fn detail_hash(detail: &diff::RecordDiff) -> io::Result<String> {
     // Hash explicit presence bits as well as the compatible legacy representation.
@@ -367,14 +391,18 @@ fn changed(
     relocated: bool,
 ) -> io::Result<()> {
     let limits = b.job.summary.limits;
-    let before = project(load(b, ids.0)?, options, decode(&aliases.0)?, limits)?;
-    let after = project(load(b, ids.1)?, options, decode(&aliases.1)?, limits)?;
+    let (original_before, before_bytes) = load(b, ids.0)?;
+    let (original_after, after_bytes) = load(b, ids.1)?;
+    let detail_input_bytes = (before_bytes + after_bytes) as u64;
+    let before = project(original_before, options, decode(&aliases.0)?, limits)?;
+    let after = project(original_after, options, decode(&aliases.1)?, limits)?;
     let detail =
         diff::compare_records_controlled(&before, &after, limits.record_limits(), || b.compare(1))?;
     if detail.fields.is_empty() && detail.claims.is_empty() {
         return Ok(());
     }
     let change = Change {
+        detail_input_bytes,
         before_path: detail.before_path.clone(),
         after_path: detail.after_path.clone(),
         before_record_id: ids.0,

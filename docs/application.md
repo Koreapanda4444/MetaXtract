@@ -334,6 +334,16 @@ require a separate new receipt path. **Verify report receipt** checks the report
 signature against an independently trusted public PEM. The CLI equivalent is
 `verify-report REPORT RECEIPT PUBLIC_PEM`.
 
+Reports read the full chosen scope in pages and write HTML or versioned
+`metaxtract-investigation-report-v2` JSON sequentially. Each analysis has its own
+coverage and completion state; a limited optional analysis produces a clearly
+partial report while retaining completed sections. Metadata or case-integrity
+failure prevents publication. Content similarity requires the explicit checkbox
+and source root (CLI: `--source-root ROOT`); it never opens evidence merely
+because a report was requested. Report progress and cancellation share one overall
+deadline, and cancellation leaves no published partial file. See
+[report resource limits](analysis.md) for CLI budget options and measurement scope.
+
 Reports include `advanced_verification` summaries derived from the same PDF signature, C2PA and
 internal revision assessments as the desktop and `analyze` views. `--language en|ko|bilingual`
 changes labels without changing machine states. Profiles apply before these summaries: hidden

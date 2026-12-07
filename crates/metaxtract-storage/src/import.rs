@@ -103,22 +103,45 @@ impl CaseWorkspace {
         })
     }
     pub fn scan_receipt(&self, scan: &str, key: &str) -> Result<Option<Value>> {
+        self.scan_receipt_bounded(scan, key, 16 * 1024 * 1024)
+    }
+    pub fn scan_receipt_bounded(
+        &self,
+        scan: &str,
+        key: &str,
+        max_bytes: usize,
+    ) -> Result<Option<Value>> {
+        self.scan_receipt_bounded_with_size(scan, key, max_bytes)
+            .map(|v| v.map(|(value, _)| value))
+    }
+    pub fn scan_receipt_bounded_with_size(
+        &self,
+        scan: &str,
+        key: &str,
+        max_bytes: usize,
+    ) -> Result<Option<(Value, usize)>> {
         crate::text(scan, 1024, false)?;
         crate::text(key, 1024, false)?;
-        let row: Option<(Vec<u8>, Vec<u8>)> = self
+        let row: Option<(Option<Vec<u8>>, Vec<u8>)> = self
             .lock()?
             .query_row(
-                "SELECT data,digest FROM scan_receipts WHERE scan_id=?1 AND key=?2",
-                params![scan, key],
+                "SELECT CASE WHEN length(data)<=?3 THEN data ELSE NULL END,digest FROM scan_receipts WHERE scan_id=?1 AND key=?2",
+                params![scan, key,max_bytes.min(16*1024*1024)as i64],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(db)?;
         row.map(|(data, digest)| {
+            let data = data.ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::OutOfMemory,
+                    "scan receipt exceeds its resident input budget",
+                )
+            })?;
             if Sha256::digest(&data).as_slice() != digest {
                 return Err(invalid("scan receipt checksum mismatch"));
             }
-            codec::decode(&data, 16 * 1024 * 1024)
+            codec::decode(&data, 16 * 1024 * 1024).map(|value| (value, data.len()))
         })
         .transpose()
     }

@@ -240,3 +240,57 @@ fn cli_pages_process_full_scope_and_expose_statuses_group_members_and_lazy_compa
     assert_eq!(v["result"]["page"]["section"], "Fields");
     assert_eq!(v["result"]["page"]["items"][0]["before_state"], "Value");
 }
+
+#[test]
+fn cli_report_streams_every_record_and_baseline_while_preserving_existing_output() {
+    let (temp, path, before, after) = fixture();
+    let output = temp.path().join("report.json");
+    let result = Command::new(env!("CARGO_BIN_EXE_metaxtract"))
+        .arg("report")
+        .arg(&path)
+        .arg(&after)
+        .arg(&output)
+        .args(["--format", "json", "--baseline", &before, "--progress"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let receipt: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        receipt["result"]["signed_manifest"]["report_schema"],
+        "metaxtract-investigation-report-v2"
+    );
+    let report: Value = serde_json::from_slice(&std::fs::read(&output).unwrap()).unwrap();
+    assert_eq!(report["records"].as_array().unwrap().len(), 80);
+    assert_eq!(report["timeline"].as_array().unwrap().len(), 80);
+    assert_eq!(report["comparison"]["changed"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        report["comparison"]["relocations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        report["coverage"]["analyses"]["content_similar"]["status"],
+        "NotRun"
+    );
+    let original = std::fs::read(&output).unwrap();
+    let retry = Command::new(env!("CARGO_BIN_EXE_metaxtract"))
+        .arg("report")
+        .arg(&path)
+        .arg(&after)
+        .arg(&output)
+        .args(["--format", "json"])
+        .output()
+        .unwrap();
+    assert!(!retry.status.success());
+    assert_eq!(std::fs::read(output).unwrap(), original);
+    let (o, v) = invoke(&path, "not-an-existing-scan", &["--view", "timeline"]);
+    assert_eq!(o.status.code(), Some(5));
+    assert_eq!(v["result"]["summary"]["status"], "Failed");
+    assert!(v["result"]["page"].is_null());
+}

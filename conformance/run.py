@@ -558,6 +558,47 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
     def sha(path: Path) -> str:
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    def analysis_items(case: Path, scan: str, view: str, records: int | None = None) -> list[dict[str, Any]]:
+        """Check the versioned response and cover every result page in one fixed scope."""
+        offset, total, scope = 0, None, None
+        items: list[dict[str, Any]] = []
+        while True:
+            result = invoke("analyze", case, scan, "--view", view, "--offset", offset, "--limit", 3)
+            if result.get("format") != "metaxtract.analysis-page.v1":
+                raise ValueError("analysis response has an unexpected format")
+            summary = result["summary"]
+            if (summary["status"] != "Complete" or not summary["case_integrity_verified"]
+                    or not summary["total_records_known"]
+                    or summary["processed_records"] != summary["total_records"]
+                    or summary["scope"]["scan_id"] != scan):
+                raise ValueError("analysis did not complete its verified scan scope")
+            if records is not None and summary["processed_records"] != records:
+                raise ValueError("analysis covered only a prefix of the selected records")
+            if scope is None:
+                scope = summary["scope"]["request_sha256"]
+            elif scope != summary["scope"]["request_sha256"]:
+                raise ValueError("analysis changed scope between result pages")
+            page = result["page"]
+            if view == "dashboard":
+                if page is not None:
+                    raise ValueError("dashboard unexpectedly returned a result page")
+                return items
+            if page["offset"] != offset or len(page["items"]) > 3:
+                raise ValueError("analysis result paging bounds differ")
+            if total is None:
+                total = page["total"]
+            elif total != page["total"]:
+                raise ValueError("analysis result count changed between pages")
+            items.extend(page["items"])
+            next_offset = page["next_offset"]
+            if next_offset is None:
+                if len(items) != total:
+                    raise ValueError("analysis pages omitted result rows")
+                return items
+            if next_offset != offset + len(page["items"]) or next_offset <= offset:
+                raise ValueError("analysis result cursor did not advance exactly")
+            offset = next_offset
+
     try:
         with tempfile.TemporaryDirectory(prefix="metaxtract-acceptance-근거-") as temporary:
             root = Path(temporary)
@@ -835,8 +876,8 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
                 raise ValueError("portable snapshot lost typed records")
             completed += 1
             for view in ("timeline", "locations", "duplicates", "findings", "similar", "dashboard"):
-                result = invoke("analyze", case, scan, "--view", view)
-                if view == "locations" and not result["samples"]:
+                result = analysis_items(case, scan, view, len(records))
+                if view == "locations" and not result:
                     raise ValueError("native EXIF GPS did not reach geographic analysis")
             geographic = root / "locations.geojson"
             invoke("analyze", case, scan, "--view", "locations", "--format", "geojson", "--output", geographic)
@@ -889,7 +930,7 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
                         saved = db.execute("SELECT query FROM saved_filters WHERE name='Reference images'").fetchone()
                         if saved is None or json.loads(saved[0])["Legacy"]["query"] != "mime:image/jpeg":
                             raise ValueError("legacy saved filter was changed")
-                if not invoke("analyze", target, result["scans"][0], "--view", "locations")["samples"]:
+                if not analysis_items(target, result["scans"][0], "locations", legacy["records"]):
                     raise ValueError("legacy GPS was not available for analysis")
                 completed += 1
             invoke("import", root / "python-bundle.mxcase", old_bundle, "--kind", "python-bundle", code=4)
