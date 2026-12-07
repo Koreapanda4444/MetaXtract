@@ -56,7 +56,7 @@ impl JobLimits {
         }
         Ok(())
     }
-    pub(crate) fn record_limits(self) -> AnalysisLimits {
+    pub fn record_limits(self) -> AnalysisLimits {
         AnalysisLimits {
             max_bytes: self.max_working_bytes / 32,
             ..Default::default()
@@ -64,16 +64,32 @@ impl JobLimits {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct JobControl {
+    started: Arc<Instant>,
     cancelled: Arc<AtomicBool>,
     total: Arc<AtomicU64>,
     total_known: Arc<AtomicBool>,
     processed: Arc<AtomicU64>,
     results: Arc<AtomicU64>,
+    evidence_bytes: Arc<AtomicU64>,
+}
+impl Default for JobControl {
+    fn default() -> Self {
+        Self {
+            started: Arc::new(Instant::now()),
+            cancelled: Default::default(),
+            total: Default::default(),
+            total_known: Default::default(),
+            processed: Default::default(),
+            results: Default::default(),
+            evidence_bytes: Default::default(),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct JobProgress {
+    pub evidence_input_bytes: u64,
     pub total_records: u64,
     pub total_records_known: bool,
     pub processed_records: u64,
@@ -81,6 +97,22 @@ pub struct JobProgress {
     pub cancelled: bool,
 }
 impl JobControl {
+    /// Count actual caller-opened evidence reads, including reads before failure.
+    pub fn record_evidence_read(&self, bytes: u64) -> io::Result<()> {
+        self.evidence_bytes
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                n.checked_add(bytes)
+            })
+            .map_err(|_| limited("analysis evidence read counter overflow"))?;
+        Ok(())
+    }
+    pub fn checkpoint_with_limits(&self, limits: JobLimits) -> io::Result<()> {
+        self.checkpoint()?;
+        if self.started.elapsed().as_millis() >= u128::from(limits.max_wall_time_ms) {
+            return Err(limited("analysis deadline reached"));
+        }
+        Ok(())
+    }
     pub fn new() -> Self {
         Self::default()
     }
@@ -89,6 +121,7 @@ impl JobControl {
     }
     pub fn progress(&self) -> JobProgress {
         JobProgress {
+            evidence_input_bytes: self.evidence_bytes.load(Ordering::Relaxed),
             total_records: self.total.load(Ordering::Relaxed),
             total_records_known: self.total_known.load(Ordering::Relaxed),
             processed_records: self.processed.load(Ordering::Relaxed),
@@ -164,6 +197,7 @@ pub struct JobSummary {
     pub results: u64,
     pub result_bytes: u64,
     pub input_bytes: u64,
+    pub evidence_input_bytes: u64,
     pub comparisons: u64,
     pub disk_bytes: u64,
     pub elapsed_ms: u64,
@@ -200,7 +234,7 @@ impl std::fmt::Display for Budget {
     }
 }
 impl std::error::Error for Budget {}
-pub(crate) fn limited(reason: &'static str) -> io::Error {
+pub fn limited(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, Budget(reason))
 }
 
@@ -298,7 +332,7 @@ impl ScopedJob {
         control: JobControl,
         body: impl FnOnce(&mut Builder) -> io::Result<()>,
     ) -> io::Result<Self> {
-        let started = Instant::now();
+        let started = *control.started;
         limits.validate()?;
         query.validate()?;
         if operation.is_empty() || operation.len() > 64 {
@@ -366,6 +400,7 @@ impl ScopedJob {
             results: 0,
             result_bytes: 0,
             input_bytes: 0,
+            evidence_input_bytes: 0,
             comparisons: 0,
             disk_bytes: 0,
             elapsed_ms: 0,
@@ -421,7 +456,8 @@ impl ScopedJob {
                         max_temporary_bytes: limits.max_disk_bytes.saturating_sub(disk),
                         max_payload_read_bytes: limits
                             .max_input_bytes
-                            .saturating_sub(builder.job.summary.input_bytes),
+                            .saturating_sub(builder.job.summary.input_bytes)
+                            .saturating_sub(builder.control.evidence_bytes.load(Ordering::Relaxed)),
                     },
                     move || {
                         control.checkpoint()?;
@@ -483,6 +519,13 @@ impl ScopedJob {
             }
         };
         builder.job.summary.disk_bytes = builder.disk_bytes()?;
+        builder.job.summary.evidence_input_bytes =
+            builder.control.evidence_bytes.load(Ordering::Relaxed);
+        builder.job.summary.input_bytes = builder
+            .job
+            .summary
+            .input_bytes
+            .saturating_add(builder.job.summary.evidence_input_bytes);
         builder.job.summary.elapsed_ms =
             started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
         Ok(builder.job)
@@ -588,6 +631,14 @@ impl ScopedJob {
     }
 }
 impl Builder {
+    pub fn remaining_input_bytes(&self) -> u64 {
+        self.job
+            .summary
+            .limits
+            .max_input_bytes
+            .saturating_sub(self.job.summary.input_bytes)
+            .saturating_sub(self.control.evidence_bytes.load(Ordering::Relaxed))
+    }
     pub fn not_run(&mut self, reason: &str) {
         self.job.summary.status = JobStatus::NotRun;
         self.job.summary.reason = Some(reason.into());
@@ -740,11 +791,7 @@ impl Builder {
                     .ok_or_else(|| invalid("analysis source record disappeared"))?;
                 check_record(&record, limits.record_limits())?;
                 let size = encoded_size(&record, limits.record_limits().max_bytes)? as u64;
-                if size
-                    > limits
-                        .max_input_bytes
-                        .saturating_sub(self.job.summary.input_bytes)
-                {
+                if size > self.remaining_input_bytes() {
                     return Err(limited("analysis input byte budget reached"));
                 }
                 self.job.summary.input_bytes += size;

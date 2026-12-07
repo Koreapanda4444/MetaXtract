@@ -361,7 +361,12 @@ impl Desktop {
         {
             self.start_scan(ctx, path, None);
         }
-        if self.scan.close_when_idle && !self.scan.running() && !self.busy {
+        if self.scan.close_when_idle
+            && !self.scan.running()
+            && !self.busy
+            && !self.analysis.scoped.running()
+            && !self.search.disk_comparison.slot.running()
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }

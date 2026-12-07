@@ -1,5 +1,14 @@
 # Dependency policy
 
+CLI analysis cancellation uses pinned `ctrlc` 3.5.2 with `termination` enabled.
+Its published source, MIT/Apache-2.0 notices and Rust 1.69 minimum were reviewed
+against Rust 1.89. Unix `nix`, Apple `dispatch2` and Windows `windows-sys` already
+exist in the lock; only the wrapper is added. Its one handler thread calls existing
+cancellation controls for Ctrl+C and Unix SIGTERM/SIGHUP. No executable or parser
+is added. Packaging includes original notices and Cargo sources.
+See the [manifest](https://docs.rs/crate/ctrlc/3.5.2/source/Cargo.toml) and
+[handler contract](https://docs.rs/ctrlc/3.5.2/ctrlc/fn.set_handler.html).
+
 Scoped analysis jobs enable the existing pinned rusqlite 0.41.0 `hooks` feature
 for cancellable SQLite progress callbacks. This adds no library or runtime program;
 the existing MIT/Apache-2.0 license notices and three-platform SQLite build remain

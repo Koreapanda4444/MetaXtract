@@ -40,6 +40,15 @@ pub fn result_code(v: &Value) -> i32 {
         v.get("summary")
     };
     if let Some(s) = s {
+        if let Some(status) = s.get("status").and_then(Value::as_str) {
+            match status {
+                "Cancelled" => return 130,
+                "LimitReached" => return 6,
+                "Failed" => return 5,
+                "NotRun" => return 7,
+                _ => {}
+            }
+        }
         if s.get("stopped").and_then(Value::as_str) == Some("Cancelled") {
             return 130;
         }

@@ -126,7 +126,9 @@ pub fn run(
     limits: JobLimits,
     control: JobControl,
 ) -> io::Result<ScopedJob> {
-    run_with_fingerprints(case, query, kind, options, limits, control, |_| Ok(None))
+    run_with_fingerprints(case, query, kind, options, limits, control, |_, _, _| {
+        Ok(None)
+    })
 }
 /// Fingerprints must come from caller-opened, identity-verified evidence. The
 /// analysis layer never opens paths or fetches external material itself.
@@ -139,12 +141,15 @@ pub fn run_with_fingerprints(
     control: JobControl,
     mut fingerprint: impl FnMut(
         &ExtractionRecord,
+        &JobControl,
+        u64,
     ) -> io::Result<Option<crate::duplicates::ContentFingerprint>>,
 ) -> io::Result<ScopedJob> {
     if let Some(profile) = &options.redaction {
         profile.validate()?;
     }
     crate::scoped_candidates::validate(kind, options)?;
+    let fingerprint_control = control.clone();
     ScopedJob::build(
         case,
         query,
@@ -161,7 +166,19 @@ pub fn run_with_fingerprints(
                 // Authenticate an externally supplied fingerprint against the
                 // original before projecting its permitted derivative inputs.
                 let content = if kind == AnalysisKind::ContentSimilarity {
-                    let content = fingerprint(&record)?;
+                    let content = if options
+                        .redaction
+                        .as_ref()
+                        .is_some_and(|p| p.omit_digests || p.strip_encoded_payloads)
+                    {
+                        None
+                    } else {
+                        fingerprint(
+                            &record,
+                            &fingerprint_control,
+                            builder.remaining_input_bytes(),
+                        )?
+                    };
                     if content.as_ref().is_some_and(|f| !f.matches_record(&record)) {
                         return Err(invalid(
                             "content fingerprint does not match recorded evidence",

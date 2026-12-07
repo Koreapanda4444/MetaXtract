@@ -104,12 +104,10 @@ impl Desktop {
                     self.request_analysis(ctx);
                 }
                 4 => {
-                    if self
-                        .analysis
-                        .report
-                        .as_ref()
-                        .is_none_or(|r| r.records.len() != 1)
-                    {
+                    if self.analysis.scoped.running() {
+                        return Ok(false);
+                    }
+                    if self.analysis.scoped.complete_count() != Some(1) {
                         return Err(io::Error::other("Desktop analysis snapshot differs"));
                     }
                     self.tab = Tab::Workflows;

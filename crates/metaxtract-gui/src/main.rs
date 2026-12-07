@@ -36,6 +36,7 @@ mod recovery;
 mod redaction_form;
 mod relationships;
 mod scan;
+mod scoped_analysis;
 mod search;
 mod sessions;
 mod settings;

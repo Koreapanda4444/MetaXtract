@@ -414,6 +414,9 @@ pub fn run(args: &Args) -> io::Result<Value> {
             })
         }
         "analyze" => {
+            if let Some(result) = crate::analysis_cli::analyze(args) {
+                return result;
+            }
             let case = app::open_case(&args.path(1)?, false)?;
             let q = query(args, &args.word(2)?)?;
             if args.flag("view").as_deref() == Some("relationships") {

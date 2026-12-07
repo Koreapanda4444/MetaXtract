@@ -114,7 +114,7 @@ impl Comparison {
         let change: Change = decode(&data)?;
         let mut comparisons = 0u64;
         let mut checkpoint = || {
-            control.checkpoint()?;
+            control.checkpoint_with_limits(limits)?;
             if started.elapsed().as_millis() >= u128::from(limits.max_wall_time_ms) {
                 return Err(limited("comparison detail deadline reached"));
             }

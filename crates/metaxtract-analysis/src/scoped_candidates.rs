@@ -236,10 +236,6 @@ pub(crate) fn content_input(
     content: Option<ContentFingerprint>,
     o: &AnalysisOptions,
 ) -> io::Result<()> {
-    let Some(mut f) = content else {
-        b.count("content_fingerprints_unavailable", 1);
-        return Ok(());
-    };
     if o.redaction
         .as_ref()
         .is_some_and(|p| p.omit_digests || p.strip_encoded_payloads)
@@ -247,6 +243,10 @@ pub(crate) fn content_input(
         b.count("content_fingerprints_withheld", 1);
         return Ok(());
     }
+    let Some(mut f) = content else {
+        b.count("content_fingerprints_unavailable", 1);
+        return Ok(());
+    };
     f.path = record.source.path.clone();
     let j = next_id(b, "content")?;
     fingerprint_limit(b, j)?;

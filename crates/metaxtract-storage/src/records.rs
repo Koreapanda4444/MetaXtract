@@ -70,6 +70,15 @@ impl CaseWorkspace {
     pub fn record(&self, id: i64) -> Result<Option<ExtractionRecord>> {
         self.record_bounded(id, codec::MAX_RECORD_BYTES)
     }
+    /// Resolve the stored scan membership of a supporting record identifier.
+    pub fn record_scan(&self, id: i64) -> Result<Option<String>> {
+        self.lock()?
+            .query_row("SELECT scan_id FROM records WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db)
+    }
     /// Inspect length inside SQLite before copying/decoding the stored blob.
     /// The limit does not replace the existing checksum and schema validation.
     pub fn record_bounded(&self, id: i64, max_bytes: usize) -> Result<Option<ExtractionRecord>> {

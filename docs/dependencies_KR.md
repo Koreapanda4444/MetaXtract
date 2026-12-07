@@ -1,5 +1,13 @@
 # 의존성 정책
 
+CLI 분석 취소는 `termination`을 켠 고정 버전 `ctrlc` 3.5.2를 사용합니다. 게시된 소스,
+MIT/Apache-2.0 고지와 Rust 최소 버전 1.69를 프로젝트의 Rust 1.89 기준에서 검토했습니다.
+Unix `nix`, Apple `dispatch2`, Windows `windows-sys`는 이미 잠금 그래프에 있어 래퍼만
+추가합니다. 한 처리 스레드에서 Ctrl+C와 Unix SIGTERM·SIGHUP을 기존 취소 제어에
+전달합니다. 실행 프로그램·파서는 추가하지 않으며 원본 고지와 Cargo 소스를 배포합니다.
+근거: [manifest](https://docs.rs/crate/ctrlc/3.5.2/source/Cargo.toml),
+[처리 함수 계약](https://docs.rs/ctrlc/3.5.2/ctrlc/fn.set_handler.html).
+
 범위를 고정한 분석 작업은 기존 고정 버전 rusqlite 0.41.0의 `hooks` 기능으로
 SQLite 진행 콜백에서 취소를 확인합니다. 새 라이브러리나 실행 프로그램은 추가하지
 않으며 MIT/Apache-2.0 고지와 세 플랫폼 SQLite 빌드를 유지합니다. 작업별 비공개

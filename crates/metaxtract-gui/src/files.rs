@@ -7,6 +7,7 @@ pub enum Purpose {
     Copy,
     SaveSession,
     Source,
+    AnalysisContent,
     Quick,
     Csv,
     Jsonl,
@@ -128,6 +129,7 @@ impl Picker {
             self.purpose,
             Purpose::Source
                 | Purpose::Quick
+                | Purpose::AnalysisContent
                 | Purpose::Batch(crate::batch_host::BatchPicker::SearchRoot)
         ) || self.error.is_some()
         {

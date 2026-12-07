@@ -160,7 +160,35 @@ impl Args {
             return Err(invalid("unexpected number of arguments; use --help"));
         }
         for (name, value) in &self.flags {
-            if !allowed.contains(&name.as_str()) && !["json", "pretty"].contains(&name.as_str()) {
+            let job_flag = matches!(self.word(0)?.as_str(), "analyze" | "compare")
+                && [
+                    "query",
+                    "order",
+                    "progress",
+                    "section",
+                    "group",
+                    "offset",
+                    "limit",
+                    "profile",
+                    "source-root",
+                    "radius",
+                    "max-records",
+                    "max-input-bytes",
+                    "max-working-bytes",
+                    "max-temp-bytes",
+                    "max-results",
+                    "max-result-bytes",
+                    "max-comparisons",
+                    "timeout-ms",
+                    "detail-before",
+                    "detail-after",
+                    "detail-section",
+                ]
+                .contains(&name.as_str());
+            if !allowed.contains(&name.as_str())
+                && !job_flag
+                && !["json", "pretty"].contains(&name.as_str())
+            {
                 return Err(invalid(&format!("unknown option --{name}")));
             }
             if [
@@ -207,7 +235,7 @@ impl Args {
         }
         if self.word(0)? == "analyze" {
             let view = self.flag("view").unwrap_or_else(|| "dashboard".into());
-            if ["focus-record", "focus-group", "offset", "limit"]
+            if ["focus-record", "focus-group"]
                 .iter()
                 .any(|key| self.flags.contains_key(*key))
                 && view != "relationships"
@@ -216,8 +244,10 @@ impl Args {
                     "relationship focus and paging options require --view relationships",
                 ));
             }
-            if self.flags.contains_key("threshold") && view != "similar" {
-                return Err(invalid("--threshold requires --view similar"));
+            if self.flags.contains_key("threshold")
+                && !["similar", "content"].contains(&view.as_str())
+            {
+                return Err(invalid("--threshold requires --view similar or content"));
             }
             if (self.flags.contains_key("format") || self.flags.contains_key("output"))
                 && view != "locations"

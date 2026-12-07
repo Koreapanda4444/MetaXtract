@@ -167,6 +167,9 @@ impl Desktop {
                 ctx,
                 crate::i18n::tr("Loading record"),
                 move || {
+                    let scan = case
+                        .record_scan(id)?
+                        .ok_or_else(|| io::Error::other("record scan disappeared"))?;
                     let r = case
                         .record(id)?
                         .ok_or_else(|| io::Error::other("record disappeared"))?;
@@ -177,12 +180,18 @@ impl Desktop {
                         Err(e) => Some(e.to_string()),
                     };
                     if analysis_error.is_none() {
-                        Ok((analyzed, annotation, analysis_error))
+                        Ok((analyzed, annotation, analysis_error, scan))
                     } else {
-                        Ok((r, annotation, analysis_error))
+                        Ok((r, annotation, analysis_error, scan))
                     }
                 },
-                move |app, (record, annotation, analysis_error)| {
+                move |app, (record, annotation, analysis_error, scan)| {
+                    if app.active_scan.as_ref() != Some(&scan) {
+                        app.active_scan = Some(scan);
+                        app.records = Default::default();
+                        app.records.refresh = true;
+                        app.analysis.metrics_loaded = false;
+                    }
                     if let Some(error) = analysis_error {
                         app.status = format!(
                             "Analysis incomplete; original fields remain available: {error}"

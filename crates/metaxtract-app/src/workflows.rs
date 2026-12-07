@@ -32,6 +32,52 @@ pub fn write_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
         &serde_json::to_vec_pretty(value).map_err(io::Error::other)?,
     )
 }
+/// Stream a bounded new output, validate the source snapshot, then publish it
+/// atomically without replacing a destination that appeared in the meantime.
+pub fn write_stream(
+    path: &Path,
+    max_bytes: u64,
+    body: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+    validate: impl FnOnce() -> io::Result<()>,
+) -> io::Result<u64> {
+    struct Budget<'a> {
+        file: &'a mut std::fs::File,
+        remaining: u64,
+    }
+    impl Write for Budget<'_> {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if buf.len() as u64 > self.remaining {
+                return Err(analysis::jobs::limited("output byte budget reached"));
+            }
+            let n = self.file.write(buf)?;
+            self.remaining -= n as u64;
+            Ok(n)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.file.flush()
+        }
+    }
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    let bytes = {
+        let mut out = Budget {
+            file: temp.as_file_mut(),
+            remaining: max_bytes,
+        };
+        body(&mut out)?;
+        out.flush()?;
+        max_bytes - out.remaining
+    };
+    temp.as_file().sync_all()?;
+    validate()?;
+    temp.persist_noclobber(path).map_err(|e| e.error)?;
+    #[cfg(unix)]
+    std::fs::File::open(parent)?.sync_all()?;
+    Ok(bytes)
+}
 pub fn profile(
     path: Option<&Path>,
     privacy: bool,

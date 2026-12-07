@@ -9,13 +9,73 @@ use metaxtract_app::{
 };
 #[derive(Default)]
 pub struct PairUi {
+    scan: String,
     paths: Option<(EvidencePath, EvidencePath)>,
     previews: Vec<Result<app::preview::Preview, String>>,
     textures: Vec<Option<egui::TextureHandle>>,
     minimum: u16,
 }
 impl Desktop {
-    fn load_pair(
+    /// Independent similarity pages reuse the existing authorized worker preview.
+    pub(crate) fn scoped_pair_previews(&mut self, ui: &mut egui::Ui) {
+        if self.active_scan.as_ref() != Some(&self.analysis.pair.scan) {
+            return;
+        }
+        let mut open = None;
+        if let Some(paths) = &self.analysis.pair.paths {
+            ui.separator();
+            ui.columns(2, |cols| {
+                for (i, path) in [&paths.0, &paths.1].iter().enumerate() {
+                    let ui = &mut cols[i];
+                    ui.strong(path.to_string());
+                    if ui
+                        .add_enabled(
+                            !self.busy,
+                            egui::Button::new(crate::i18n::tr("Open file inspector")),
+                        )
+                        .clicked()
+                    {
+                        open = Some((*path).clone());
+                    }
+                    match self.analysis.pair.previews.get(i) {
+                        Some(Ok(p)) => {
+                            ui.label(crate::i18n::tr("Size and SHA-256 verified"));
+                            if !p.rgb.is_empty() {
+                                if self.analysis.pair.textures[i].is_none() {
+                                    self.analysis.pair.textures[i] = Some(ui.ctx().load_texture(
+                                        format!("scoped-pair-{i}"),
+                                        egui::ColorImage::from_rgb([p.width, p.height], &p.rgb),
+                                        Default::default(),
+                                    ));
+                                }
+                                if let Some(t) = &self.analysis.pair.textures[i] {
+                                    ui.image((
+                                        t.id(),
+                                        t.size_vec2() * (200.0 / t.size_vec2().x.max(1.0)).min(1.0),
+                                    ));
+                                }
+                            } else {
+                                ui.label(p.text.chars().take(500).collect::<String>());
+                            }
+                            for notice in &p.notices {
+                                ui.weak(crate::i18n::bilingual(notice));
+                            }
+                        }
+                        Some(Err(e)) => {
+                            ui.colored_label(egui::Color32::YELLOW, e);
+                        }
+                        None => {
+                            ui.spinner();
+                        }
+                    }
+                }
+            });
+        }
+        if let Some(path) = open {
+            self.navigate_to_path(ui.ctx(), self.analysis.pair.scan.clone(), path);
+        }
+    }
+    pub(crate) fn load_pair(
         &mut self,
         ctx: &egui::Context,
         scan: String,
@@ -25,6 +85,7 @@ impl Desktop {
             return;
         };
         let roots = self.settings.authorized_sources.clone();
+        self.analysis.pair.scan = scan.clone();
         self.analysis.pair.paths = Some(paths.clone());
         self.analysis.pair.previews.clear();
         self.analysis.pair.textures.clear();

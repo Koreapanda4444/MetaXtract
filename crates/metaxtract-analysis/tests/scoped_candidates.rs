@@ -443,7 +443,7 @@ fn content_inverted_index_preserves_exact_jaccard_and_redaction() {
             },
             Default::default(),
             JobControl::new(),
-            |_| {
+            |_, _, _| {
                 let f = fingerprints[index].clone();
                 index += 1;
                 Ok(Some(f))
@@ -479,7 +479,7 @@ fn content_inverted_index_preserves_exact_jaccard_and_redaction() {
         },
         Default::default(),
         JobControl::new(),
-        |_| {
+        |_, _, _| {
             let f = fingerprints[index].clone();
             index += 1;
             Ok(Some(f))

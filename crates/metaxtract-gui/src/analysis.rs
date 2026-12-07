@@ -12,6 +12,8 @@ use metaxtract_app::{
 use std::{io, path::PathBuf};
 
 pub struct AnalysisUi {
+    pub(crate) scoped: crate::scoped_analysis::ScopedUi,
+    pub(crate) independent: bool,
     pub(crate) report_generation: u64,
     pub(crate) evolution: crate::evolution::EvolutionUi,
     pub(crate) c2pa: crate::c2pa::C2paUi,
@@ -43,6 +45,8 @@ pub struct AnalysisUi {
 impl Default for AnalysisUi {
     fn default() -> Self {
         Self {
+            scoped: Default::default(),
+            independent: true,
             report_generation: 0,
             evolution: Default::default(),
             relationships: Default::default(),
@@ -138,7 +142,7 @@ impl Desktop {
             },
         );
     }
-    pub(crate) fn request_analysis(&mut self, ctx: &egui::Context) {
+    pub(crate) fn request_report_preview(&mut self, ctx: &egui::Context) {
         let result = (|| -> io::Result<_> {
             let query = self.active_query(self.analysis.selected)?;
             let mut options = app::workflows::report_options(crate::i18n::tr("Case analysis"), "")?;
@@ -199,6 +203,10 @@ impl Desktop {
                 &mut self.analysis.selected,
                 crate::i18n::tr("Selected records only"),
             );
+            ui.checkbox(
+                &mut self.analysis.independent,
+                crate::i18n::tr("Independent analyses"),
+            );
             if ui
                 .add_enabled(
                     !self.busy && !self.scan.running(),
@@ -206,7 +214,11 @@ impl Desktop {
                 )
                 .clicked()
             {
-                self.request_analysis(ui.ctx());
+                if self.analysis.independent {
+                    self.request_analysis(ui.ctx());
+                } else {
+                    self.request_report_preview(ui.ctx());
+                }
             }
         });
         ui.label(crate::i18n::tr("Scope uses the current record filter or selected IDs. Analysis is a revision-bound snapshot."));
@@ -300,6 +312,11 @@ impl Desktop {
             self.relationships_view(ui);
             return;
         }
+        if self.analysis.independent {
+            self.scoped_analysis_view(ui);
+            return;
+        }
+        ui.weak(crate::i18n::tr("Detailed report preview retains a bounded small-case snapshot. Independent analyses handle larger scopes."));
         let Some(report) = self.analysis.report.as_ref() else {
             ui.label(crate::i18n::tr("Run analysis to populate these views"));
             return;
@@ -554,6 +571,10 @@ impl Desktop {
         }
     }
     pub fn export_geo(&mut self, ctx: &egui::Context, path: PathBuf, kml: bool) {
+        if self.analysis.independent {
+            self.export_scoped_geo(ctx, path, kml);
+            return;
+        }
         let Some(report) = &self.analysis.report else {
             return;
         };

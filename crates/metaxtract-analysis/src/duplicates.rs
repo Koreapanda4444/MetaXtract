@@ -96,8 +96,17 @@ impl ContentFingerprint {
 }
 /// Rust hashes caller-opened evidence; it does not decode or invoke an external program.
 pub fn fingerprint_content(
+    source: impl Read,
+    record: &ExtractionRecord,
+    limits: AnalysisLimits,
+) -> io::Result<ContentFingerprint> {
+    fingerprint_content_with_limit(source, record, limits.max_bytes as u64, limits)
+}
+/// Streaming source bytes are separate from resident metadata/chunk quotas.
+pub fn fingerprint_content_with_limit(
     mut source: impl Read,
     record: &ExtractionRecord,
+    max_source_bytes: u64,
     limits: AnalysisLimits,
 ) -> io::Result<ContentFingerprint> {
     check_record(record, limits)?;
@@ -121,8 +130,11 @@ pub fn fingerprint_content(
         total = total
             .checked_add(n as u64)
             .ok_or_else(|| invalid("evidence size overflow"))?;
-        if total > record.source.identity.size_bytes || total > limits.max_bytes as u64 {
-            return Err(invalid(
+        if total > record.source.identity.size_bytes {
+            return Err(invalid("content source exceeds its recorded size"));
+        }
+        if total > max_source_bytes {
+            return Err(crate::jobs::limited(
                 "content fingerprint byte budget or recorded size exceeded",
             ));
         }
@@ -140,7 +152,9 @@ pub fn fingerprint_content(
                 length = 0;
                 rolling = 0;
                 if chunks.len() > limits.max_fields {
-                    return Err(invalid("content fingerprint chunk budget exceeded"));
+                    return Err(crate::jobs::limited(
+                        "content fingerprint chunk budget exceeded",
+                    ));
                 }
             }
         }
@@ -148,6 +162,11 @@ pub fn fingerprint_content(
     }
     if length > 0 {
         chunks.insert(chunk.finalize().into());
+    }
+    if chunks.len() > limits.max_fields {
+        return Err(crate::jobs::limited(
+            "content fingerprint chunk budget exceeded",
+        ));
     }
     let sha256 = hasher.finalize().to_vec();
     if total != record.source.identity.size_bytes || sha256 != expected.bytes {

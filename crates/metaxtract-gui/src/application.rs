@@ -340,6 +340,7 @@ impl Desktop {
         }
         self.session_ui.discard_once = false;
         match purpose {
+            Purpose::AnalysisContent => self.analysis.scoped.content_source = Some(path),
             Purpose::Workflow(field) => self.workflow_path(field, path),
             Purpose::GeoJson => self.export_geo(ctx, path, false),
             Purpose::Kml => self.export_geo(ctx, path, true),

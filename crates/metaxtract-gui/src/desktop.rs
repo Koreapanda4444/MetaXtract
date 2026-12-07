@@ -148,7 +148,12 @@ impl eframe::App for Desktop {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.session_ui.confirm_close = true;
         }
-        if ctx.input(|i| i.viewport().close_requested()) && (self.busy || self.scan.running()) {
+        if ctx.input(|i| i.viewport().close_requested())
+            && (self.busy
+                || self.scan.running()
+                || self.analysis.scoped.running()
+                || self.search.disk_comparison.slot.running())
+        {
             self.scan.pause();
             if let Some(control) = &self.workflows.batch.control {
                 control.cancel();
@@ -158,6 +163,8 @@ impl eframe::App for Desktop {
             }
             self.analysis.c2pa.cancel_active();
             self.analysis.relationships.cancel_active();
+            self.analysis.scoped.cancel();
+            self.search.disk_comparison.slot.cancel();
             self.scan.close_when_idle = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.status = crate::i18n::tr("Saving checkpoint before closing").into();
@@ -168,6 +175,7 @@ impl eframe::App for Desktop {
         }
         self.command_shortcuts(ctx);
         self.dropped_files(ctx);
+        self.poll_scoped_jobs(ctx);
         self.poll_scan(ctx);
         self.poll_records(ctx);
         self.poll_analysis(ctx);

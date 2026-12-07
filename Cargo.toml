@@ -38,6 +38,7 @@ zeroize = "=1.9.1"
 openssl = { version = "=0.10.82", features = ["vendored"] }
 ciborium = "=0.2.2"
 tempfile = "=3.23.0"
+ctrlc = { version = "=3.5.2", features = ["termination"] }
 metaxtract-schema = { path = "crates/metaxtract-schema" }
 metaxtract-native = { path = "crates/metaxtract-native" }
 metaxtract-core = { path = "crates/metaxtract-core" }

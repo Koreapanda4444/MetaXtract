@@ -92,6 +92,41 @@ provenance verdict. See [C2PA scope, supported carriers and limits](c2pa.md).
 
 ## Analysis and delivery
 
+**Independent analyses** runs timeline, findings, exact duplicates, visual
+similarity, geography and content similarity with separate Run/Cancel controls,
+progress and result pages. Cancelling one preserves other completed jobs. Rows
+open supporting case records; group members and comparison field/claim details
+load separately. Similarity pairs reuse the authorized worker preview. The map
+shows the current page; GeoJSON/KML exports read all pages. Changed query/options,
+selection or case revision invalidates current presentation. Disable this mode
+to use the bounded detailed report preview for small cases.
+
+CLI responses declare `metaxtract.analysis-page.v1` or
+`metaxtract.comparison-page.v1`: `summary` describes the full attempted scope,
+`page` has bounded items and `next_offset`. Check status and format; no page is not
+verified empty coverage. Existing case/slice APIs are unchanged. Each invocation
+runs a new fixed job; later page requests rerun the query against the current case.
+
+```sh
+metaxtract analyze CASE SCAN --view timeline --offset 0 --limit 64 --progress
+metaxtract analyze CASE SCAN --view duplicates --section exact_members --group 'Sha256:DIGEST'
+metaxtract analyze CASE SCAN --view similar --threshold 8
+metaxtract analyze CASE SCAN --view locations --section clusters --radius 100
+metaxtract analyze CASE SCAN --view content --source-root ORIGINAL_FOLDER --threshold 800
+metaxtract compare CASE BEFORE_SCAN AFTER_SCAN --section changed --limit 64
+metaxtract compare CASE BEFORE_SCAN AFTER_SCAN --detail-before RECORD_ID --detail-after RECORD_ID --detail-section fields
+```
+
+Content reads require an explicit file/directory and verify recorded SHA-256/size
+and file identity through the existing read-only capability root. No permitted
+fingerprints is `NotRun`; virtual members stay unavailable. Ctrl+C cancels work
+and cleans private indexes. Exit codes are cancellation 130, resource limit 6,
+failure 5 and not run 7. Distinct budgets are `--max-records`, `--max-input-bytes`,
+`--max-working-bytes`, `--max-temp-bytes`, `--max-results`, `--max-result-bytes`,
+`--max-comparisons` and `--timeout-ms`. Buffer limits are not an OS RSS promise.
+Actual evidence reads, including reads before failure/cancellation, appear in
+`evidence_input_bytes` and total charged input bytes.
+
 Scan media and `.xmp` sidecars together, then use `analyze CASE SCAN --view relationships`
 or the desktop relationship graph. XMP fields retain their own source file and raw packet.
 Same-folder filename matches are candidates; multiple originals stay explicitly ambiguous.
