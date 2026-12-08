@@ -345,7 +345,7 @@ pub fn run(
     }
     if request.pdf_password.is_some() && request.resume.is_some() {
         return Err(invalid(
-            "authenticated PDF scans require a new scan; re-enter the password",
+            "authenticated input scans require a new scan; re-enter the password",
         ));
     }
     if request.workers == 0 || request.workers > 32 {
@@ -371,7 +371,7 @@ pub fn run(
     let store = ScanStore::open(&request.journal_path)?;
     let journal = NativePath::from_path(&request.journal_path.canonicalize()?);
     let mut backend: Arc<dyn ExtractionBackend> =
-        BundledWorker::adjacent_with_pdf_password(request.pdf_password.clone())?;
+        BundledWorker::adjacent_with_session_secret(request.pdf_password.clone())?;
     if request.cache_enabled
         && request.pdf_password.is_none()
         && request.options.pdf_trust.anchors_pem.is_empty()

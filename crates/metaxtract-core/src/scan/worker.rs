@@ -74,12 +74,26 @@ impl BundledWorker {
     pub fn adjacent_with_pdf_password(
         password: Option<Arc<super::PdfPassword>>,
     ) -> io::Result<Arc<Self>> {
+        Self::adjacent_with_session_secret(password)
+    }
+    /// Scope this credential to this backend/scan; only root PDF, ZIP and
+    /// encrypted Office parsers receive it. It never enters the request codec.
+    pub fn adjacent_with_session_secret(
+        password: Option<Arc<super::SessionSecret>>,
+    ) -> io::Result<Arc<Self>> {
         let exe = std::env::current_exe()?;
-        let mut worker = Self::from_path(
+        Self::from_path_with_session_secret(
             exe.parent()
                 .ok_or_else(|| invalid("executable has no parent"))?
                 .join(worker_name()),
-        )?;
+            password,
+        )
+    }
+    pub fn from_path_with_session_secret(
+        path: impl AsRef<Path>,
+        password: Option<Arc<super::SessionSecret>>,
+    ) -> io::Result<Arc<Self>> {
+        let mut worker = Self::from_path(path)?;
         Arc::get_mut(&mut worker).expect("new worker").pdf_password = password;
         Ok(worker)
     }
@@ -116,7 +130,7 @@ impl ExtractionBackend for BundledWorker {
             "{}{}",
             engine_fingerprint(),
             if self.pdf_password.is_some() {
-                "+pdf-authenticated"
+                "+protected-input-session-v1"
             } else {
                 ""
             }
@@ -474,6 +488,7 @@ fn run_worker(
         None
     };
     let result = extract_request(&request, password.as_ref());
+    after_carrier_parse();
     let response = match result {
         Ok(records) => Response {
             engine: engine_fingerprint().into(),

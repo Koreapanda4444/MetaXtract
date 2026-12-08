@@ -584,6 +584,7 @@ fn extract_input(
                         | NativeErrorCode::AllocationBudgetExceeded
                         | NativeErrorCode::DecodeBudgetExceeded
                         | NativeErrorCode::ExpansionRatioExceeded
+                        | NativeErrorCode::CryptoWorkLimitExceeded
                         | NativeErrorCode::EntryLimitExceeded
                         | NativeErrorCode::ObservationLimitExceeded
                         | NativeErrorCode::DeadlineExceeded
@@ -704,6 +705,7 @@ fn extract_input(
                         | NativeErrorCode::AllocationBudgetExceeded
                         | NativeErrorCode::DecodeBudgetExceeded
                         | NativeErrorCode::ExpansionRatioExceeded
+                        | NativeErrorCode::CryptoWorkLimitExceeded
                         | NativeErrorCode::EntryLimitExceeded
                         | NativeErrorCode::ObservationLimitExceeded
                 )
@@ -720,6 +722,7 @@ fn extract_input(
                     | NativeErrorCode::AllocationBudgetExceeded
                     | NativeErrorCode::DecodeBudgetExceeded
                     | NativeErrorCode::ExpansionRatioExceeded
+                    | NativeErrorCode::CryptoWorkLimitExceeded
                     | NativeErrorCode::ObservationLimitExceeded
             )
         }) {

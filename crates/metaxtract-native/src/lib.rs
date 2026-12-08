@@ -80,6 +80,7 @@ pub enum NativeErrorCode {
     MalformedData,
     MemberSizeExceeded,
     ExpansionRatioExceeded,
+    CryptoWorkLimitExceeded,
     Unknown(u32),
 }
 
@@ -105,6 +106,7 @@ impl From<u32> for NativeErrorCode {
             18 => Self::MalformedData,
             19 => Self::MemberSizeExceeded,
             20 => Self::ExpansionRatioExceeded,
+            21 => Self::CryptoWorkLimitExceeded,
             other => Self::Unknown(other),
         }
     }
@@ -405,6 +407,7 @@ fn error_message(code: NativeErrorCode) -> &'static str {
         NativeErrorCode::MalformedData => "native parser found a malformed structure",
         NativeErrorCode::MemberSizeExceeded => "decoded member size limit exceeded",
         NativeErrorCode::ExpansionRatioExceeded => "decoded expansion ratio limit exceeded",
+        NativeErrorCode::CryptoWorkLimitExceeded => "cryptographic work limit exceeded",
         NativeErrorCode::Unknown(_) => "native extraction returned an unknown error",
     }
 }

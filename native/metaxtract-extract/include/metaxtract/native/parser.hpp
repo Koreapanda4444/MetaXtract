@@ -57,6 +57,7 @@ enum class ParseStatus : std::uint32_t {
     Unsupported = 7,
     AllocationFailure = 8,
     Malformed = 18,
+    CryptoWorkLimit = 21,
 };
 
 struct ParserRun final {
