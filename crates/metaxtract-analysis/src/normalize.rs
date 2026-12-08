@@ -123,7 +123,13 @@ pub(crate) fn field(o: &MetadataObservation) -> String {
 }
 pub(crate) fn scope(o: &MetadataObservation) -> String {
     let mut s = String::new();
-    if let Some(stream) = &o.provenance.stream_id {
+    let root_libraw = o.tag.namespace == "image.raw"
+        && o.provenance.parser.id == "images.raw"
+        && o.provenance.method == ExtractionMethod::NativeLibrary
+        && o.provenance.stream_id.as_deref() == Some("raw");
+    if let Some(stream) = &o.provenance.stream_id
+        && !root_libraw
+    {
         s.push_str("streams.");
         // Hex is injective: punctuation and case cannot merge separate streams.
         s.push_str(&crate::hex(stream.as_bytes()));
@@ -169,7 +175,114 @@ fn claim(
     })
 }
 
+// RFC 5322 numeric-zone dates. Unsupported obsolete zones and comments remain
+// raw; -0000 retains an unknown zone rather than becoming UTC.
+fn mail_timestamp(original: &str) -> Option<TimestampValue> {
+    let mut parts = original.split_whitespace().collect::<Vec<_>>();
+    if parts.first().is_some_and(|v| v.ends_with(',')) {
+        parts.remove(0);
+    }
+    if parts.len() != 5 || parts[2].len() != 4 {
+        return None;
+    }
+    let month = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ]
+    .iter()
+    .position(|v| *v == parts[1].to_ascii_lowercase())?
+        + 1;
+    let day = parts[0].parse::<u32>().ok()?;
+    let zone = parts[4];
+    if zone.len() != 5
+        || !matches!(zone.as_bytes()[0], b'+' | b'-')
+        || !zone.as_bytes()[1..].iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    let value = format!(
+        "{}-{month:02}-{day:02}T{}{}:{}",
+        parts[2],
+        parts[3],
+        &zone[..3],
+        &zone[3..]
+    );
+    let mut parsed = timestamp::parse_timestamp(&value, None)?;
+    parsed.original = original.to_owned();
+    Some(parsed)
+}
+
 /// Derive additional claims without altering raw observations or existing claims.
+fn camera_vendor(o: &MetadataObservation) -> Option<&str> {
+    let (prefix, vendor) = o.tag.namespace.rsplit_once(".maker_note.")?;
+    if prefix.starts_with("diagnostic.") {
+        return None;
+    }
+    matches!(vendor, "canon" | "sony" | "fujifilm").then_some(vendor)
+}
+
+fn vendor_candidate(o: &MetadataObservation, name: &str) -> Option<(String, NormalizedValue)> {
+    let vendor = camera_vendor(o)?;
+    if name.starts_with("tag_") {
+        return None;
+    }
+    let value = match raw(o) {
+        RawValue::Unsigned(value) => NormalizedValue::Unsigned(*value),
+        RawValue::Signed(value) => NormalizedValue::Signed(*value),
+        RawValue::Text(value) if value.lossless => {
+            NormalizedValue::Text(value.text.trim().to_owned())
+        }
+        // Keep ratios exact. The raw numerator/denominator and encoded source
+        // bytes remain linked; no floating-point value or unit is guessed.
+        RawValue::Rational(value) if value.denominator != 0 => {
+            NormalizedValue::Text(format!("{}/{}", value.numerator, value.denominator))
+        }
+        _ => return None,
+    };
+    Some((format!("{}camera.{vendor}.{name}", scope(o)), value))
+}
+
+fn camera_semantic(o: &MetadataObservation, name: &str) -> Option<(String, NormalizedValue)> {
+    let vendor = camera_vendor(o);
+    let iso = if name == "iso" && o.tag.namespace.starts_with("image.") {
+        match raw(o) {
+            RawValue::Unsigned(value) => Some(*value),
+            RawValue::Float(value)
+                if value.is_finite()
+                    && *value > 0.0
+                    && *value <= f64::from(u32::MAX)
+                    && value.fract() == 0.0 =>
+            {
+                Some(*value as u64)
+            }
+            _ => None,
+        }
+    } else if vendor == Some("canon") && name == "iso_setting_code" {
+        match integer(raw(o))? {
+            16 => Some(50),
+            17 => Some(100),
+            18 => Some(200),
+            19 => Some(400),
+            // Auto/use-standard-EXIF sentinels are not ISO measurements.
+            _ => None,
+        }
+    } else {
+        None
+    };
+    if let Some(iso) = iso.filter(|iso| *iso > 0) {
+        return Some((
+            format!("{}camera.iso", scope(o)),
+            NormalizedValue::Unsigned(iso),
+        ));
+    }
+    if vendor.is_some() && name == "white_balance_code" && integer(raw(o)) == Some(0) {
+        return Some((
+            format!("{}camera.white_balance", scope(o)),
+            NormalizedValue::Text("auto".into()),
+        ));
+    }
+    None
+}
+
 pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Result<Normalization> {
     check_record(record, limits)?;
     let mut out = Normalization {
@@ -261,6 +374,8 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
             "datetime_original" | "datetimeoriginal" => Some("captured"),
             "datetime_digitized" | "datetimedigitized" => Some("digitized"),
             "lastprinted" | "last_printed" => Some("printed"),
+            "submitted_filetime" | "header.date" => Some("submitted"),
+            "delivered_filetime" => Some("delivered"),
             _ => None,
         };
         let candidate = if let Some(role) = role {
@@ -278,6 +393,8 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
                     }
                     Some(value)
                 })
+            } else if name == "header.date" {
+                raw_text(raw(o)).and_then(mail_timestamp)
             } else if name.ends_with("filetime") {
                 integer(raw(o))
                     .and_then(|v| v.checked_sub(116_444_736_000_000_000))
@@ -312,6 +429,8 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
                 (
                     if legacy_mtime {
                         format!("{prefix}filesystem.modified")
+                    } else if matches!(role, "submitted" | "delivered") {
+                        format!("{prefix}email.{role}")
                     } else {
                         format!("{prefix}metadata.{role}")
                     },
@@ -319,24 +438,52 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
                 )
             })
         } else {
+            let mail_key =
+                if o.tag.namespace.starts_with("email.") || o.tag.namespace.contains(".msg.") {
+                    match name.as_str() {
+                        "header.message-id" => Some("email.message_id"),
+                        "header.subject" => Some("email.subject"),
+                        "header.from" | "sender_smtp_address" => Some("email.sender"),
+                        "header.to" | "header.cc" | "header.bcc" | "recipient_address"
+                        | "smtp_address" => Some("email.recipient"),
+                        "message_class" => Some("email.message_class"),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
             let identity = match name.as_str() {
                 "author" | "creator" | "artist" => Some("author"),
                 "lastmodifiedby" | "last_modified_by" => Some("last_editor"),
                 "software" | "producer" | "application" => Some("software"),
                 "body_serial_number" => Some("device_serial"),
+                "owner_name" => Some("owner"),
+                "lens_model" => Some("lens_model"),
+                "firmware_version" => Some("firmware"),
                 "lens_serial_number" => Some("lens_serial"),
                 "model" => Some("device_model"),
                 "make" => Some("device_make"),
                 "title" => Some("title"),
                 _ => None,
             };
-            if let Some(key) = identity {
+            if let Some(key) = mail_key {
                 raw_text(raw(o)).map(|v| {
                     (
-                        format!("{prefix}metadata.{key}"),
+                        key.to_owned(),
                         NormalizedValue::Text(v.trim().trim_end_matches('\0').to_owned()),
                     )
                 })
+            } else if let Some(key) = identity {
+                let identity = raw_text(raw(o))
+                    .map(|v| v.trim().trim_end_matches('\0').to_owned())
+                    .or_else(|| {
+                        matches!(key, "device_serial" | "lens_serial")
+                            .then(|| integer(raw(o)).map(|v| v.to_string()))
+                            .flatten()
+                    });
+                identity
+                    .filter(|v| !v.is_empty())
+                    .map(|v| (format!("{prefix}metadata.{key}"), NormalizedValue::Text(v)))
             } else if let Some(multiplier) = match name.as_str() {
                 "duration_ms" => Some(1_000_000i128),
                 "duration_us" => Some(1000),
@@ -363,10 +510,10 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
                         )
                     })
             } else {
-                None
+                vendor_candidate(o, &name)
             }
         };
-        if let Some((key, value)) = candidate {
+        for (key, value) in candidate.into_iter().chain(camera_semantic(o, &name)) {
             let new = claim(next, key, value, vec![o])?;
             if existing.insert(signature(&new)?) {
                 out.claims.push(new);
@@ -476,4 +623,31 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
         return Err(invalid("normalization result budget exceeded"));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod mail_tests {
+    use super::*;
+
+    #[test]
+    fn numeric_mail_dates_keep_original_precision_and_unknown_zone() {
+        let original = "Mon, 12 Oct 2026 12:34:56 +0900";
+        let value = mail_timestamp(original).unwrap();
+        assert_eq!(value.original, original);
+        assert_eq!(value.utc_offset_minutes, Some(540));
+        assert_eq!(value.precision, TimestampPrecision::Second);
+        assert_eq!(
+            value.unix_seconds,
+            timestamp::parse_timestamp("2026-10-12T03:34:56Z", None)
+                .unwrap()
+                .unix_seconds
+        );
+        let value = mail_timestamp("12 Oct 2026 12:34 -0000").unwrap();
+        assert_eq!(value.utc_offset_minutes, None);
+        assert_eq!(value.unix_seconds, None);
+        assert_eq!(value.precision, TimestampPrecision::Minute);
+        assert!(mail_timestamp("12 Foo 2026 12:34:56 +0000").is_none());
+        assert!(mail_timestamp("31 Feb 2026 12:34:56 +0000").is_none());
+        assert!(mail_timestamp("12 Oct 2026 12:34:56 EST").is_none());
+    }
 }

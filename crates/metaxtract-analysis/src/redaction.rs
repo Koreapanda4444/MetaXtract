@@ -111,6 +111,7 @@ fn privacy_name(name: &str) -> bool {
                 | "reply-to"
                 | "email"
                 | "owner"
+                | "owner_name"
         )
 }
 fn selected_claim(selector: &Selector, c: &NormalizedClaim) -> bool {

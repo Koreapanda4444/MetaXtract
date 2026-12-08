@@ -74,7 +74,7 @@
       "upstream_revision": "5332a9cf0220e9c6c93f88a187daa90808051e10",
       "license": "CC-BY-SA-3.0",
       "source": "https://commons.wikimedia.org/wiki/File:Ducati749.jpg",
-      "attribution": "Monster1000 (Jean-Pierre Grignon); image scaled by ianare/exif-samples; unchanged fixture bytes from upstream",
+      "attribution": "Monster1000 (original uploader); embedded MakerNote owner separately records Jean-Pierre Grignon, without establishing photographer identity; image scaled by ianare/exif-samples; unchanged fixture bytes from upstream",
       "scope": "Real encoded JPEG resized upstream, original camera MakerNote retained; not a camera-authenticity assertion. Test data only; see licenses/vendor-samples-NOTICE.md."
     },
     {

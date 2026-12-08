@@ -38,3 +38,32 @@ original source bytes. Actual JPEG imagery, metadata-only captures and synthetic
 are labelled separately. Capture provenance is not cryptographic camera authenticity.
 See [sample notices](../conformance/licenses/vendor-samples-NOTICE.md) for redistribution
 terms and format references.
+
+## Normalized fields and evidence
+
+The existing fields/search/compare/report interface exposes shared identity keys
+`metadata.device_serial`, `metadata.lens_serial`, `metadata.lens_model`,
+`metadata.owner` and `metadata.firmware`. Numeric Canon serials retain their full
+integer spelling. Every alternative keeps its own observation references. A disagreement
+with standard EXIF or LibRaw is unresolved; a matching value from two branches of
+the same parser family does not become independent corroboration. LibRaw's `raw`
+packet identifies provenance while its whole-image identity claims use the same
+semantic image scope as the direct TIFF observations. Separate item/decoded-message
+scopes remain separate.
+
+Vendor-specific settings use `camera.canon.*`, `camera.sony.*` and
+`camera.fujifilm.*`, including original `_code` suffixes. Unknown codes remain exact
+integers and never become guessed lens names. Ratios remain numerator/denominator
+text in these normalized keys; the original rational value and encoded bytes stay
+linked. Known Canon fixed-ISO codes additionally produce `camera.iso`; Auto and
+use-standard-EXIF codes do not invent an ISO measurement. Observed automatic
+white-balance code zero produces `camera.white_balance = auto`. Other codes retain
+their vendor-specific values. No manufacturer timestamp is manufactured: existing
+EXIF capture timestamps retain original precision and an unknown zone.
+
+Privacy derivatives remove owner/serial claims and their source observations. The
+existing encoded-payload stripping also removes the same bytes from duplicate raw
+MakerNote tags and the full retained MakerNote packet. This rule does not modify
+the evidence image. `vendor_metadata.rs` checks stored claim searches, alternative
+resolution, family independence, timeline zone preservation, LibRaw packet links
+and absence of owner/serial values from the derivative.

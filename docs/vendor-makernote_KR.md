@@ -29,3 +29,24 @@ LibRaw 경로는 유지한다. 제조사로 시간대를 추정하지 않는다.
 제품 FFI를 통해 재생하고 원본 위치와 바이트가 일치하는지 확인한다.
 [표본 고지](../conformance/licenses/vendor-samples-NOTICE.md)에 출처·재배포 조건·형식
 근거를 기록했다. 촬영 메타데이터 자체가 카메라 진위를 인증하지는 않는다.
+
+## 정규화 키와 기존 기능 연결
+
+기존 필드·검색·비교·보고서에서 `metadata.device_serial`, `metadata.lens_serial`,
+`metadata.lens_model`, `metadata.owner`, `metadata.firmware`를 사용한다. 숫자형
+Canon 일련번호도 정수 문자열을 손실 없이 유지한다. 표준 EXIF·MakerNote·LibRaw의
+불일치는 근거가 연결된 별도 대안으로 남기며 임의로 덮어쓰지 않는다. 같은 파서 계열의
+일치를 독립 검증으로 세지 않는다. LibRaw의 전체 이미지 정보는 직접 TIFF 관측값과
+같은 의미 범위에서 비교하되 원래 `raw` 패킷 식별자는 관측값에 보존한다.
+
+제조사별 설정은 `camera.canon.*`, `camera.sony.*`, `camera.fujifilm.*` 키로 제공한다.
+미확인 코드는 정확한 정수로 남고 렌즈명으로 추측하지 않는다. 유리수는 정규화 키에서
+분자/분모 문자열로 보존하며 원래 유리수 값·바이트에 연결한다. 확인된 Canon 고정 ISO
+코드는 `camera.iso`에도 연결하지만 자동·표준 EXIF 참조 코드는 ISO를 만들지 않는다.
+화이트밸런스 코드 0은 `camera.white_balance = auto`에도 연결한다. 다른 코드는
+제조사별 코드로 남긴다. EXIF 촬영 시각의 원문·정밀도·미확정 시간대를 유지한다.
+
+비식별화 사본은 소유자·일련번호와 원시 중복 태그·MakerNote 패킷의 인코딩 바이트를
+제거한다. 원본 이미지 자체를 바꾸지 않는다. `vendor_metadata.rs`에서 저장 후 검색,
+충돌 대안, 파서 계열 판정, 타임라인의 미확정 시간대, LibRaw 패킷 근거와 비식별화
+후 재노출 방지를 확인한다.
