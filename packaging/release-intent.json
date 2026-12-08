@@ -1,6 +1,6 @@
 {
   "version": "0.5.0",
-  "state": "prepare",
-  "validated_commit": null,
-  "validated_run": null
+  "state": "publish",
+  "validated_commit": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
+  "validated_run": 47972322357
 }
