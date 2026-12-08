@@ -118,7 +118,7 @@ Parameters parameters(pugi::xml_node node) {
 Secret iv(Reader& source, const Parameters& p, std::span<const std::uint8_t> block) {
     return resize(crypto::digest(source, p.hash, joined(p.salt, block)), 16);
 }
-[[maybe_unused]] Secret agile(Reader& source, std::span<const std::uint8_t> info, std::span<const std::uint8_t> package) {
+Secret agile(Reader& source, std::span<const std::uint8_t> info, std::span<const std::uint8_t> package) {
     if (info.size() < 9 || integer(info, 4, 4, true) != 0x40 || info.size() > 1024 * 1024) { malformed("Office Agile EncryptionInfo flags or XML size is invalid"); }
     XmlBudgetScope scope(source.context.budget()); pugi::xml_document document;
     const auto parsed = document.load_buffer(info.data() + 8, info.size() - 8, pugi::parse_default | pugi::parse_doctype, pugi::encoding_utf8);
@@ -201,7 +201,7 @@ ParseStatus inspect_office_encryption(Reader& source, OfficeCryptoState& state) 
     const auto major = integer(info, 0, 2, true), minor = integer(info, 2, 2, true);
     const bool is_agile = major == 4 && minor == 4;
     Secret plaintext;
-    if (is_agile) { unsupported("Office Agile encryption is outside this parser version"); }
+    if (is_agile) { plaintext = agile(source, info, package); }
     else if ((major == 2 || major == 3 || major == 4) && minor == 2) { plaintext = standard(source, info, package); }
     else { unsupported("Office encryption version is not supported"); }
     if (plaintext.size() < length) { malformed("Office plaintext is shorter than its declared package"); }

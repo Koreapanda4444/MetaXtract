@@ -106,6 +106,50 @@ fn absence_wrong_password_and_truncation_do_not_publish_decrypted_members() {
     }
 }
 
+#[test]
+fn bounded_deadlines_and_memory_apply_to_kdf_decryption_and_validation() {
+    let corpus = corpus();
+    let case = corpus["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "upstream-example_password.xlsx")
+        .unwrap();
+    for limits in [
+        ParserLimits {
+            max_wall_time_ms: 1,
+            ..ParserLimits::default()
+        },
+        ParserLimits {
+            max_allocation_bytes: 1024,
+            ..ParserLimits::default()
+        },
+        ParserLimits {
+            max_member_bytes: 128,
+            ..ParserLimits::default()
+        },
+    ] {
+        let input = BoundedInput::from_bytes(bytes(case), InputLimits::default()).unwrap();
+        let result =
+            extract_parser_authenticated(&input, "document.ole", limits, Some(b"Password1234_"))
+                .unwrap();
+        let error = result.error.expect("forced budget should stop the parser");
+        assert!(matches!(
+            error.code,
+            NativeErrorCode::DeadlineExceeded
+                | NativeErrorCode::AllocationBudgetExceeded
+                | NativeErrorCode::AllocationFailure
+                | NativeErrorCode::MemberSizeExceeded
+        ));
+        assert!(
+            !result
+                .observations
+                .iter()
+                .any(|value| value.key == "decrypted_package_payload")
+        );
+    }
+}
+
 fn little32(bytes: &[u8]) -> usize {
     u32::from_le_bytes(bytes.try_into().unwrap()) as usize
 }
@@ -195,6 +239,33 @@ fn aes_authentication_agile_integrity_and_standard_checks_reject_tampering() {
                 .iter()
                 .any(|value| value.key == case["payload_key"].as_str().unwrap()),
             "{name}: tampered internal data published"
+        );
+    }
+}
+
+#[test]
+fn declared_kdf_work_ceiling_is_distinct_from_unsupported_crypto() {
+    for case in corpus()["failure_cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|case| case["error"] == "CryptoWorkLimitExceeded")
+    {
+        let result = run(case, Some(case["password"].as_str().unwrap().as_bytes()));
+        assert_eq!(
+            result
+                .error
+                .expect("excessive KDF must be refused before iteration")
+                .code,
+            NativeErrorCode::CryptoWorkLimitExceeded,
+            "{}",
+            case["name"]
+        );
+        assert!(
+            !result
+                .observations
+                .iter()
+                .any(|value| value.key == "decrypted_package_payload")
         );
     }
 }
