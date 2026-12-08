@@ -43,6 +43,7 @@ add_library(metaxtract_extract STATIC
   src/c2pa.cpp
   src/image_sanitize.cpp
   src/image_selective.cpp
+  src/heif_sanitize.cpp
   src/document_sanitize.cpp
   src/xml.cpp
   src/zip.cpp

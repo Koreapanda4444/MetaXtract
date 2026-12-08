@@ -1,5 +1,6 @@
 #include "format.hpp"
 #include "image_selective.hpp"
+#include "heif_sanitize.hpp"
 #include <array>
 #include <map>
 #include <optional>
@@ -153,7 +154,7 @@ Bytes selective_image(std::span<const std::uint8_t> bytes,Reader& r,std::uint32_
 void validate(Reader& r,const std::string& format){if(format=="jpeg"){inspect_jpeg(r,false);}else if(format=="png"){inspect_png(r,false);}else{inspect_webp(r,false);}}
 class SanitizeImage final:public Parser {
 public:
-    const ParserCapability& capability() const noexcept override {static const ParserCapability value{"images.sanitize","Versioned selective JPEG PNG WebP copies preserving rendering data","builtin",Extract,{"jpeg","png","webp"}};return value;}
+    const ParserCapability& capability() const noexcept override {static const ParserCapability value{"images.sanitize","Versioned selective JPEG PNG WebP HEIF AVIF copies preserving rendering data","builtin",Extract,{"jpeg","png","webp","heif","heic","avif"}};return value;}
     ParseStatus run(ParserContext& context) const override {
         Reader r(context,0,context.source_size(),"sanitize.image");
         try {
@@ -161,7 +162,8 @@ public:
             const auto requested_mask=context.sanitize_mask();const auto mask=requested_mask==63?8U:requested_mask;if(mask==0||mask>8){throw Failure{ParseStatus::Unsupported,"Unsupported image policy version or mask",0};}
             const auto bytes=r.read(0,r.size);Reader input(context,bytes,"sanitize.image.input","original-captured");
             Bytes transformed;std::string format,before,after_digest;std::uint64_t removed=0,trailing=0;bool credentials=false;
-            {const auto planned=plan(bytes,input);validate(input,planned.format);before=digest(planned,input);format=planned.format;credentials=planned.credentials;if(mask==8){transformed=output(planned);removed=planned.removed;trailing=planned.trailing;}else{transformed=selective_image(bytes,input,mask,removed);}
+            if(is_heif(bytes)){auto result=sanitize_heif(input,bytes,mask);transformed=std::move(result.bytes);before=std::move(result.rendering_before_sha256);after_digest=std::move(result.rendering_after_sha256);removed=result.removed;credentials=result.credentials;format=std::move(result.format);}
+            else{const auto planned=plan(bytes,input);validate(input,planned.format);before=digest(planned,input);format=planned.format;credentials=planned.credentials;if(mask==8){transformed=output(planned);removed=planned.removed;trailing=planned.trailing;}else{transformed=selective_image(bytes,input,mask,removed);}
                 Reader after(context,transformed,"sanitize.image.output","sanitized-copy");validate(after,format);const auto checked=plan(transformed,after);after_digest=digest(checked,after);
             }
             if(before!=after_digest){throw Failure{ParseStatus::Internal,"Sanitization changed protected rendering data",0};}
