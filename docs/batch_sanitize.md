@@ -42,8 +42,13 @@ hard-linked originals. A collision appearing after planning is a per-file
 failure and never overwrites or silently renames the planned destination.
 
 `--remove author,title,description,dates,custom,application` selects the existing
-document property groups. The existing image policy still requires the complete
-non-rendering metadata selection. Embedded signature invalidation is disabled by
+document property groups. `--image-remove location,identity,dates` selects image
+groups, or use `--image-remove all` alone for the previous full non-rendering
+policy. JPEG/PNG/WebP and supported static HEIC/HEIF/AVIF use the same single-copy
+implementation. The versioned image policy is separate from document groups;
+old manifests without image settings retain full removal. New jobs persist the
+image policy for pause, reopening and retries. See [image policies](image-policies.md)
+and [HEIF/AVIF copies](heif-sanitize.md). Embedded signature invalidation is disabled by
 default. `--allow-signature-invalidation` records explicit consent when creating
 a new job; retry and resume retain that decision. A new copy containing an
 invalidated signature has the existing warning in its receipt. The job does not

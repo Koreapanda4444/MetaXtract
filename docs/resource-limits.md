@@ -71,6 +71,28 @@ control requests remain 2 MiB and retained stderr 16 KiB. The parent drains both
 pipes concurrently and terminates/reaps an active worker on cancellation or
 timeout. No failed or unrelated response is published to the case.
 
+## Protected input and transformation work
+
+A supplied session secret is limited to 16,384 bytes and rejects NUL. It applies
+only to the submitted root input selection, never automatically to nested members
+or a later queued scan. Anonymous-pipe transport is separate from serialized worker
+requests; authenticated operations bypass caches and reject checkpoint/incremental
+reuse. See [protected inputs](protected-inputs.md).
+
+ZIP password verification, authentication, decryption and decompression, and Office
+KDF/verifier/package integrity and normal package parsing, consume the same remaining
+task time and cumulative parser/tree budgets. Office KDF declarations above 1,000,000
+iterations return `CryptoWorkLimitExceeded`; that work limit is distinct from elapsed
+time, memory and decoded-size ceilings. Unsupported methods or failed authentication
+cannot publish completed internal payloads. No external decryptor is invoked.
+
+Image transforms have a versioned policy separate from document property masks.
+HEIF graph/payload checks, rewrite buffers, re-extraction and publication share the
+single-copy deadline. Structural safety checks can reject a selective policy even
+when ordinary metadata extraction succeeds. An opaque selected/retained alias or an
+unverifiable rendering relationship is a refusal, not successful partial removal.
+See [image policies](image-policies.md) and [HEIF copies](heif-sanitize.md).
+
 ## Scanner policy
 
 Default scan policy uses up to four worker threads, an eight-entry queue, a sixteen-file cost
@@ -116,6 +138,10 @@ These policies complement parser budgets; they are not claims of total peak memo
 | PDF history | At most 32 raw xref-chain sections and 4,096 metadata fields per supported snapshot, plus shared budgets |
 | Relationship index | Defaults of 5,000,000 records/groups, 50,000,000 memberships, 4 GiB SQLite index, 100 GiB serialized input, 16 MiB per record and five-minute build; display at most 200 nodes / 4,000 edges / 16 MiB |
 | Batch copies | Fixed selection up to 10,000 rows; 64 MiB manifest, 128 MiB journal, 16 MiB receipt read budget; each transform retains the existing single-copy limits |
+| Scoped analysis / scan comparison | Separate pinned jobs and paged private disk indexes; selected records, payload reads, resident buffers, scratch bytes, result rows/bytes, comparisons and one deadline have separate budgets |
+| Configured CSV | Version 1; 1–256 columns, configuration up to 1 MiB; preview is bounded independently of full paged export; unchanged output/selection budgets apply |
+| Protected inputs | Secret up to 16,384 bytes, Office KDF at most 1,000,000 iterations, plus existing worker/parser/tree limits |
+| Image policy | Version 1; selective location/identity/dates combinations or full removal; source/member and charged rewrite buffers plus shared transform/verification deadline |
 
 Monitoring inherits traversal ceilings of 1,000,000 files / 2,000,000 entries, with
 10,000 directories and depth 64. Those counts bound disk-backed discovery rather than a

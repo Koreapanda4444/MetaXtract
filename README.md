@@ -17,9 +17,17 @@ offline locations, duplicates and findings, and browse relationships across the 
 search scope. Unsupported formats and partial extraction remain visible.
 
 Supported subsets include images/RAW, audio/video, PDF, Office/OLE, HWP/HWPX, EML/MIME,
-archives and several executable, font, DICOM and geographic formats. Korean email and document
+Outlook MSG, declared mboxo/mboxrd mailboxes, archives and several executable, font, DICOM and geographic formats. Korean email and document
 properties use complete CP949 and strict EUC-KR decoding with retained original bytes.
-See [extraction coverage](docs/extraction.md) for format and version limits.
+See [extraction coverage](docs/extraction.md) for format and version limits. Ordinary JPEG/TIFF
+extraction includes supported Canon, Sony and Fujifilm MakerNote fields, preserving the raw
+notes and conflicting standard/vendor claims; the [camera support table](docs/vendor-makernote.md)
+identifies the verified layouts and capture families.
+
+Run timeline, findings, hash duplicates, visual similarity and geography independently. Each job
+pins the case revision and selected scope, exposes progress and cancellation, and retains its
+own completion or limit state. Disk indexes and paged results also serve scan comparisons and
+streamed HTML/JSON reports; an incomplete section keeps its coverage status.
 
 PDF previews decode a selected page using supported embedded ToUnicode mappings; they do not
 render page layout or perform OCR. Internal revision views compare supported historical PDF
@@ -27,14 +35,23 @@ metadata and attachments with their original object evidence. PDF signatures and
 Credentials (C2PA) retain separate integrity, content-binding and explicit certificate-policy
 results. These are scoped assessments, not complete C2PA conformance or proof of content truth.
 
-Create verified metadata-removal copies individually or as durable batch jobs. Existing files
-are never overwritten; batch resume rechecks completed copies and their receipts. Incremental
+Create verified metadata-removal copies individually or as durable batch jobs. Select location,
+identity or date groups for JPEG/PNG/WebP and supported static HEIC/HEIF/AVIF images, or remove
+all supported non-rendering metadata. Preview exact observed changes before publication; encoded
+image data and checked rendering relationships are preserved. Existing files are never overwritten;
+batch resume rechecks completed copies, their saved policy and receipts. Incremental
 rescanning and opt-in directory monitoring retain disk-backed progress and expose coverage gaps.
 
 Export selected CSV/JSONL records, privacy derivatives, HTML/JSON investigation reports and
-verified case bundles. Reports include the same scoped signature, C2PA and revision states used
+verified case bundles. CSV column presets select file fields, normalized claims and raw tags,
+with explicit missing/null/conflict/redacted states and all matching values. Reports include the same scoped signature, C2PA and revision states used
 by the analysis views, with English, Korean or bilingual labels. Redaction does not change stored
 original records or remove visible information from source files.
+
+Use a session password for supported PDF, ZipCrypto/WinZip AES ZIP and Standard/Agile encrypted
+DOCX/XLSX/PPTX inputs. The next submitted root selection receives the password through the
+isolated worker's anonymous pipe; it is never saved or inherited by later queued scans or nested
+inputs. The [protected-input guide](docs/protected-inputs.md) lists exact combinations and limits.
 
 The desktop and CLI use shared application operations. The [application guide](docs/application.md)
 contains commands and workflows; [case storage](docs/cases.md) and [analysis](docs/analysis.md)
@@ -133,3 +150,9 @@ counterparts; update both when behavior or design changes.
 | Explicit Content Credentials assessment | [C2PA](docs/c2pa.md) | [C2PA](docs/c2pa_KR.md) |
 | Durable batch metadata-removal copies | [Batch copies](docs/batch_sanitize.md) | [일괄 정제 사본](docs/batch_sanitize_KR.md) |
 | Scoped verification in reports | [Advanced reports](docs/advanced-verification.md) | [고급 검증 보고서](docs/advanced-verification_KR.md) |
+| Manufacturer MakerNote fields | [Camera metadata](docs/vendor-makernote.md) | [제조사 메타데이터](docs/vendor-makernote_KR.md) |
+| Configurable CSV columns | [CSV exports](docs/csv-exports.md) | [CSV 열 내보내기](docs/csv-exports_KR.md) |
+| Selective image policies | [Image copies](docs/image-policies.md) | [이미지 선택 정제](docs/image-policies_KR.md) |
+| Static HEIC/HEIF and AVIF copies | [HEIF copies](docs/heif-sanitize.md) | [HEIF 정제 사본](docs/heif-sanitize_KR.md) |
+| Outlook MSG and MBOX | [Mail formats](docs/mail-formats.md) | [메일 형식](docs/mail-formats_KR.md) |
+| Session passwords for protected inputs | [Protected inputs](docs/protected-inputs.md) | [암호 제공 분석](docs/protected-inputs_KR.md) |

@@ -30,15 +30,24 @@ See [HWP/HWPX version scope](hwp.md). Korean header/body/attachment and OLE prop
 uses complete CP949 or strict EUC-KR with original bytes and explicit failure states;
 see [Korean encoding policy](korean-encodings.md).
 
-For a protected PDF, use `inspect FILE --pdf-password-stdin` or add
-`--pdf-password-stdin` to `scan`. Supply one UTF-8 password on stdin (one terminal newline
-is removed); there is no password argument or environment variable. In the desktop scan
-queue, enter **PDF password (next scan only)** before starting that scan. It is cleared on
-submission. The password travels through an anonymous pipe to the isolated parser and is
-never written to the request file, results, cache, settings or history. Authenticated scans
-bypass the metadata cache and require a new scan rather than checkpoint resume. Enter the
-password again for a later queued scan. Incorrect passwords retain the encryption evidence
-and report authentication failure; supported decryption does not remove PDF permissions.
+For supported PDF, ZIP or encrypted DOCX/XLSX/PPTX, use
+`inspect FILE --input-password-stdin` or the same option on `scan`. The original
+`--pdf-password-stdin` remains an alias. Supply a UTF-8 password on stdin; one final
+line ending is removed. Explicit empty input attempts an empty password. In the
+scan queue, enable **PDF / ZIP / Office password (next scan roots only)** and use
+the masked input. Submission consumes the password for the submitted root selection;
+other queued scans and nested inputs do not inherit it. Credentials use the isolated
+worker's anonymous pipe and are absent from request files, results, cache, settings
+and history. Authenticated scans bypass the cache and reject checkpoint/incremental
+reuse, so a new operation requires re-entry. Verifier failure may mean a wrong
+password or damaged data; decryption does not authenticate an author or remove PDF
+permissions. See [exact protected-input combinations and verification](protected-inputs.md).
+
+For Outlook messages, inspect `.msg` normally. For MBOX, use an explicitly declared
+`.mboxo` or `.mboxrd` filename; an ordinary `.mbox` keeps provisional boundaries and
+an unconfirmed variant instead of silently choosing quoting rules. Messages and
+attachments join the existing search, timeline and relationship views; duplicate
+Message-ID values do not establish byte identity. See [mail formats](mail-formats.md).
 
 PDF inspection also reports `cms_integrity` for detached `adbe.pkcs7.detached` and
 `ETSI.CAdES.detached` signatures. The verifier requires an exact checked Contents gap and
@@ -327,6 +336,11 @@ are leads for review and do not establish common authorship or tampering.
 
 ## Export and tools
 
+Configured CSV adds file/claim/raw-tag columns, ordered labels, typed value states,
+a five-row preview and reusable JSON/preset settings. CLI `export` and `redact`
+accept the same `--columns CONFIG.json`. Preview display limits do not truncate the
+exported search scope. See [CSV column configuration](csv-exports.md).
+
 The desktop **Export & tools** menu runs CSV/JSONL exports for the current filter or selected IDs,
 custom redaction previews/profile saving, English/Korean/bilingual HTML/JSON reports and optional comparison
 baselines. Redaction creates derivatives; the stored originals remain available. Signed reports
@@ -498,15 +512,23 @@ The Case workspace's version panel offers **Check for updates**. Only a click co
 Sanitized image copies
 ----------------------
 `cargo run -p metaxtract-cli --locked -- sanitize INPUT OUTPUT` (GUI: Export and tools → Create sanitized copy)
-creates a new JPEG, PNG or WebP. It removes non-rendering metadata, comments,
-previews and trailing bytes without re-encoding image data. Orientation, resolution,
-color profiles and animation remain. A native rendering digest is checked before
-Rust atomically publishes the new file; the original is reopened and SHA-256 checked.
-Existing destinations, symlinks and unsupported/ambiguous layouts are rejected.
-Embedded authenticity metadata requires `--allow-signature-invalidation` (or the
-GUI checkbox). Removing it invalidates the copy's provenance claims. Retained color
-profiles and visible content may still disclose information; this is not visual
-redaction or a guarantee of anonymity.
+creates a new JPEG, PNG, WebP or supported static HEIC/HEIF/AVIF copy. The default
+removes supported non-rendering metadata; `--image-remove location`, `identity`,
+`dates` or comma-separated combinations select groups, while `all` is used alone.
+For example, location removal retains supported camera/date/exposure/copyright
+metadata and removes known EXIF/XMP/IPTC location duplicates. `--preview` verifies
+proposed changes and returns a receipt without publishing the requested output.
+The desktop exposes the same policy selection and preview before copy creation.
+
+Encoded image data, orientation, resolution, color profiles and supported animation
+or HEIF rendering relationships remain protected. HEIF uses a compact item-graph
+repacker without re-encoding or copying removed payloads. Unsupported or ambiguous
+layouts are refused. Source identity, hashes, independent normal-parser re-extraction
+and protected rendering digests are checked before atomic no-overwrite publication.
+Signature invalidation requires explicit consent. Visible content, retained profiles
+and unknown metadata remain outside a guarantee of anonymity. See
+[image policies and exact limitations](image-policies.md) and
+[HEIC/HEIF/AVIF support](heif-sanitize.md).
 
 Document property copies
 -----------------------------

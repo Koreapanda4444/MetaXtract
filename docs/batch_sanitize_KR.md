@@ -39,8 +39,12 @@ cargo run -p metaxtract-cli --locked -- sanitize-batch run 작업폴더 --retry-
 바꾸지 않습니다.
 
 `--remove author,title,description,dates,custom,application`은 기존 문서 속성
-선택 정책을 사용합니다. 이미지는 기존 비표시 메타데이터 전체 제거 정책을
-사용해야 합니다. 내장 서명 무효화 허용은 기본값이 거짓입니다. 새 작업을 만들 때
+선택 정책을 사용합니다. `--image-remove location,identity,dates`로 이미지 그룹을
+고르거나 `--image-remove all`을 단독 사용해 기존 전체 제거 정책을 선택합니다.
+JPEG·PNG·WebP·지원 정적 HEIC·HEIF·AVIF는 단일 사본과 같은 구현을 사용합니다.
+이미지 정책은 문서 그룹과 별도 버전이며 이미지 설정이 없는 기존 작업은 전체 제거를
+유지합니다. 새 작업은 일시정지·재개·재시도에 사용할 이미지 정책을 저장합니다.
+[이미지 정책](image-policies_KR.md)·[HEIF·AVIF 정제](heif-sanitize_KR.md)를 참고하세요. 내장 서명 무효화 허용은 기본값이 거짓입니다. 새 작업을 만들 때
 `--allow-signature-invalidation`으로 명시적으로 동의해야 하며 재시도·재개는
 그 결정을 유지합니다. 무효화된 서명이 있는 사본의 영수증에는 기존 경고가
 포함됩니다. 실제 제거 범위·렌더링 검사·파서 한도·독립 재추출·원본 동일성 검사는

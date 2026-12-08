@@ -41,6 +41,22 @@ snapshot does not contain those external files or a separate batch job. Before r
 copies after an upgrade, reopen the job to recheck original/copy hashes and receipts. See
 [case state](cases.md), [large-scan recovery](large_scans.md) and [batch recovery](batch_sanitize.md).
 
+## Feature compatibility
+
+Existing cases, fixed-column CSV presets and saved full-image batch jobs remain
+readable. Configured CSV JSON and image policy version/mask travel with their
+respective presets/jobs; upgrading does not reinterpret document property groups.
+Keep batch receipts and sidecars outside the application folder and reopen a job
+before resuming. Password-supplied operations do not persist credentials or resume
+checkpoints; start a fresh operation and re-enter its password after an upgrade.
+
+The packaged feature checker exercises the installed CLI/worker, configured CSV,
+selective/HEIF copies, MSG/MBOX and protected ZIP/Office fixtures with build tools
+removed from the child environment. The report belongs to its exact package/commit;
+its existence alone is not proof that every platform or installer passed. Independent
+libheif pixel comparisons and Python fixture generators are separate verification
+tools and are never analysis-engine runtime dependencies.
+
 ## Inventory and sources
 
 The archive has a `.sha256` sidecar. `package.json` records the Git commit, target, raw file sizes

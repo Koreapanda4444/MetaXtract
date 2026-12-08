@@ -124,3 +124,19 @@ emoji-icon 폰트는 Ubuntu Font License 1.0, SIL OFL 1.1, MIT·Bitstream 고지
 Linux AppImage에는 type2-runtime 20251108과 정적으로 연결한 LGPL-2.1 libfuse 3.15.0, 허용적 라이선스의 squashfuse·musl·zstd·zlib·mimalloc이 추가됩니다. `licenses/appimage/`에 원문 고지를 보존합니다. Linux 대응 소스의 `distribution/AppImage/`에는 수정하지 않은 런타임·libfuse 패치·빌드 방법, 전체 libfuse·squashfuse 원본 압축과 교체·재연결 안내를 포함합니다. GPL libfuse 유틸리티는 실행 구성에 포함하지 않습니다. 다운로드는 메타데이터 엔진 의존성과 별도로 SHA-256을 고정합니다.
 
 최종 배포는 rusqlite 0.41.0·SQLite 3.54.1, zip 9.0.5, url 2.5.9, rustix 1.1.6 보안 수정을 적용합니다. curve25519 serial 백엔드로 영향받는 AVX-512 구현을 제외합니다. 권고 번호·범위를 한정한 예외·남은 유지보수 경고는 [의존성 보안 검토](security-review.md)를 참고합니다.
+
+암호를 제공한 ZIP·Office 입력은 이미 고정된 qpdf 12.4.2의 `native` AES 및
+SHA-512 구현을 명시적으로 사용한다. 이 C++ 경로에서 시스템 OpenSSL·CNG 등
+다른 백엔드를 자동 검색하지 않는다. libarchive의 암호화 백엔드는 계속 꺼져
+있으며 자체 제한형 ZIP 읽기 계층에서 ZipCrypto와 AE-1/AE-2를 검증한다.
+프로젝트 자체 SHA-1·HMAC·PBKDF2 어댑터는 WinZip·MS-OFFCRYPTO가 지정한
+입력 형식의 알고리즘에만 사용하며 새 증거 서명에 SHA-1을 사용하지 않는다.
+재사용한 기본 암호 구현에는 기존 qpdf Apache-2.0 소스·고지가 적용된다.
+새 제품 의존성이나 메타데이터 처리용 외부 프로그램은 추가하지 않는다.
+
+`conformance/protected_inputs.py`는 제품 및 CI 재생과 분리된 선택적 검증 자료
+생성기다. 자료를 다시 만들 때에만 Python cryptography·python-pptx를 사용한다.
+변경하지 않은 암호화 참조 입력 4개와 원본 DOCX·XLSX 패키지 2개는 MIT 허가의
+msoffcrypto-tool `bdb71ea5dfbdee2f3cd86f8852e74be7a6f15667`에서 가져왔다.
+말뭉치에 정확한 바이트·해시를 기록하고 원래 허가문은
+`conformance/licenses/msoffcrypto-MIT.txt`에 보존한다.

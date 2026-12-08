@@ -18,7 +18,7 @@ where identified, pinned upstream samples; passing a corpus is bounded evidence 
 | OOXML/ODF and legacy Office/OLE | `document.package`, `document.ole`, `document.preview` | [Document corpus](../conformance/corpus/native-documents.json), [OLE corpus](../conformance/corpus/native-ole.json): properties, parts, streams, comments; no macro execution or full rendering |
 | HWP / HWPX (OWPML package) | `document.ole`, `document.hwpx` | [HWP/HWPX scope](hwp.md): HWP 5.0 record/summary subset and validated HWPX XML/package metadata; protected content, full rendering and editing excluded |
 | C2PA carriers and standalone stores | `c2pa.manifest` | [C2PA scope](c2pa.md): JPEG/PNG and supported BMFF extraction; integrity, asset binding and explicit certificate policy remain separate |
-| EML/MIME | `email.mime` | [Mail corpus](../conformance/corpus/native-email.json): headers, routes, bodies and attachments; mail authentication is not verified |
+| EML/MIME, Outlook MSG, MBOX | `email.mime`, `email.mboxo`, `email.mboxrd`, `document.ole` | [Mail formats](mail-formats.md): MSG properties/recipients/nested attachments and explicit mboxo/mboxrd; automatic mailbox variants remain unconfirmed; no mail-authentication verification |
 | ZIP, TAR, 7z and compressed streams | `container.archive` | [Archive corpus](../conformance/corpus/native-archives.json): bounded recursive regular members; links, unsafe names and encryption remain explicit |
 | PE, ELF, Mach-O and scripts | `binaries.metadata` | Structural headers, imports, resources and signing bytes; no execution, disassembly or signer trust decision |
 | Fonts, ebooks and application packages | `formats.resource` | Names, properties, manifests and original unknown values; WOFF2 transforms remain unsupported |
@@ -116,6 +116,18 @@ fragments are assembled only after validating their GUID, declared length, cover
 Missing, overlapping, conflicting or unlinked fragments retain explicit failure evidence. Image pixels and arbitrary
 Photoshop resources are not decoded by this parser.
 
+## Manufacturer MakerNote interpretation
+
+Ordinary JPEG/TIFF extraction preserves the full MakerNote while interpreting the
+verified Canon headerless IFD, Sony `SONY DSC` and Fujifilm `FUJIFILM` layouts.
+Settings, supported camera/lens/serial fields and manufacturer codes retain original
+tag IDs and byte/packet provenance. Unknown/model-dependent blocks remain raw;
+standard EXIF, manufacturer and LibRaw claims are not silently overwritten or counted
+as independent agreement. Nikon/Apple behavior is retained. The
+[manufacturer support table](vendor-makernote.md) identifies exact version/camera
+families, actual capture samples and malformed/endian/array tests; this is not every
+camera model or every MakerNote format.
+
 ## HEIF and camera RAW
 
 `images.heif` walks HEIF/HEIC/AVIF item information, extent locations, primary-item and
@@ -123,8 +135,10 @@ property associations, spatial/color/transform properties and item references. E
 in file extents or `idat` are extracted; contiguous data keeps source offsets, assembled
 fragments identify their item instead. Protected/external/unsupported item constructions are
 reported without fetching external data. Image codec bitstreams are retained as properties,
-not decoded to certify pixels. Nikon type-2 maker-note TIFF directories are also interpreted
-by `images.metadata`, with their raw maker-note retained.
+not decoded to certify pixels. A separate verified-copy writer supports the bounded
+static image/grid/extent/auxiliary structures in [HEIF/AVIF sanitization](heif-sanitize.md).
+That writer preserves coded image bytes and rendering graphs; external libheif decoding
+is a verification-only check, not a product runtime or general image renderer.
 
 `images.raw` dynamically bundles LibRaw 0.22.2 and uses a Rust-backed read-only stream to
 inspect supported camera RAW families, including DNG, CR2/CR3, NEF, ARW, RAF, ORF and RW2.
@@ -315,9 +329,9 @@ returns observed structures; severity and investigation policy belong to Rust.
 
 `document.package` reads ZIP/ZIP64 package directories and stored/deflate metadata through the bounded input. It preserves central/local extra fields, comments, DOS/Unix/FILETIME values, names, flags and physical payload offsets. Decoded selected parts are checked against their declared size and CRC; data descriptors and local/central header agreement are checked. Unselected payload CRCs are not verified. Duplicate and non-canonical member names remain separate by entry index; no member is written to disk.
 
-OOXML/ODF properties, custom XML, settings, content types, relationship attributes, comment/revision authors and dates, and namespace-qualified unknown XML attributes are retained. Document-body text outside revisions/comments is omitted from projected XML fields; original decoded XML packets are retained. The application promotes ZIP to DOCX/XLSX/PPTX only when the parsed main XML root and its exact content-type declaration agree. DOCX also exposes body paragraph/table counts and section-property counts. Macro/embedded-object payloads and signature XML are retained without execution or cryptographic signature verification. ODF encryption declarations remain metadata; encrypted ZIP members and unsupported compression methods return partial results.
+OOXML/ODF properties, custom XML, settings, content types, relationship attributes, comment/revision authors and dates, and namespace-qualified unknown XML attributes are retained. Document-body text outside revisions/comments is omitted from projected XML fields; original decoded XML packets are retained. The application promotes ZIP to DOCX/XLSX/PPTX only when the parsed main XML root and its exact content-type declaration agree. DOCX also exposes body paragraph/table counts and section-property counts. Macro/embedded-object payloads and signature XML are retained without execution or cryptographic signature verification. ODF encryption declarations remain metadata. Supported password-supplied ZipCrypto/WinZip AES members use the same bounded ZIP reader; unsupported protection or compression remains partial. Encrypted OOXML CFB envelopes are handled by the Office path below.
 
-Pugixml allocations use the same thread-local parser budget as XMP, and XML traversal checks entry, depth, output and deadline budgets. Invalid parts preserve previously collected metadata. Decoded fields have stream identifiers and no invented physical offsets; ZIP inventory observations retain physical source ranges. Full application/schema validation, password entry and historical document reconstruction are not performed.
+Pugixml allocations use the same thread-local parser budget as XMP, and XML traversal checks entry, depth, output and deadline budgets. Invalid parts preserve previously collected metadata. Decoded fields have stream identifiers and no invented physical offsets; ZIP inventory observations retain physical source ranges. Full Office application/schema validation and historical document reconstruction are not performed. Session-password input and the supported Standard/Agile encrypted OOXML combinations are described in [protected inputs](protected-inputs.md).
 
 ## OLE compound and legacy Office metadata
 
@@ -325,7 +339,7 @@ Pugixml allocations use the same thread-local parser budget as XMP, and XML trav
 
 SummaryInformation, DocumentSummaryInformation and custom property sections retain format IDs, property IDs, dictionaries, declared code pages and complete raw values. Common scalar, string, FILETIME, GUID, blob and vector types are interpreted. UTF-8, UTF-16LE/BE, ASCII, ISO-8859-1, Windows-1252, complete CP949 and strict EUC-KR conversion is supported; other code pages and unsupported value types retain raw bytes and produce a partial unsupported result. Numeric 949 uses CP949; 51949 uses strict EUC-KR. Original bytes, declared codepage, decoded value and complete/invalid/truncated/unsupported states stay separate. See [Korean encoding policy](korean-encodings.md). Embedded NULs are retained. No system-locale fallback or replacement characters are used.
 
-Word extraction covers FIB language/version, save count, table selection, protection/encryption flags and available count fields. Excel covers bounded BIFF records, version/code page, BIFF5/8 sheet names, visibility and protection/link records. PowerPoint covers record hierarchy, document dimensions, user-edit facts, text atoms and CurrentUser metadata. Macro markers and all original streams remain inspectable; VBA execution/decompilation and full Office rendering are outside this parser. Ole10Native data and nested compound streams are retained and inspected within shared depth limits. Encrypted content is reported as requiring a password without trying to decrypt it. These facts are source claims, not proof of authorship, a complete edit history, macro safety or cryptographic authenticity.
+Word extraction covers FIB language/version, save count, table selection, protection/encryption flags and available count fields. Excel covers bounded BIFF records, version/code page, BIFF5/8 sheet names, visibility and protection/link records. PowerPoint covers record hierarchy, document dimensions, user-edit facts, text atoms and CurrentUser metadata. Macro markers and all original streams remain inspectable; VBA execution/decompilation and full Office rendering are outside this parser. Ole10Native data and nested compound streams are retained and inspected within shared depth limits. Encrypted legacy Office remains unsupported. For encrypted OOXML CFB envelopes, the supported Standard AES-128 and Agile AES-CBC AES-128/SHA-1 or AES-256/SHA-512 combinations are decrypted inside the worker after explicit session-password input; package integrity and ordinary ZIP/OPC validation precede completed internal results. These facts are source claims, not proof of authorship, a complete edit history, macro safety or cryptographic authenticity.
 
 ## HWP and HWPX metadata
 
@@ -350,9 +364,32 @@ The parser walks bounded multipart structures, handles digest defaults and messa
 
 Identity MIME parts retain source ranges; transfer-decoded nested messages use packet identity without fictitious file offsets. Body and header byte payloads remain available even where interpretation is unsupported. HTML is returned as text, never rendered or executed. Filenames are claims and are never used for disk extraction. No links, remote content, mail servers or external executables are contacted. The shared allocation/read/decoded/depth/entry/observation/deadline limits apply across the complete message tree. This is extraction, not a mail delivery client or cryptographic verification service.
 
+## Outlook MSG and MBOX
+
+MSG reuses the bounded CFB reader with its own property/recipient/attachment model.
+Mail `IPM.Note` objects retain Unicode/String8 with declared code pages, named and
+multivalue properties, unknown values, transport headers, body-format declarations,
+recipients, file attachments and embedded MSG children. Non-mail classes stay explicit;
+compressed/unsupported bodies are not guessed as text. Reconstructed compound children
+have virtual identities rather than invented outer-file ranges.
+
+MBOX streams messages at validated envelope boundaries. Explicit `.mboxo` and
+`.mboxrd` filenames choose their distinct `From` dequoting rules; `.mbox` remains
+unconfirmed because those variants cannot reliably be inferred. Content-Length
+mboxcl/mboxcl2 framing is unsupported. Each message retains ordinal, original range
+and stable virtual identity; dequoted data has decoded provenance. Valid earlier
+messages remain visible when later damage or a shared mailbox limit stops work.
+Messages and attachments join existing search, timeline, relationship and report
+workflows. Repeated Message-ID is a relationship claim, not file or author identity.
+See [exact mail scope and verification inputs](mail-formats.md).
+
 ## Native archives and compressed streams
 
-`container.archive` uses pinned libarchive with bundled zlib, liblzma and bzip2 for ZIP, TAR, 7z, gzip, bzip2, XZ/LZMA and UNIX compress streams. Member names, owners, modes, timestamps, link targets and decoded regular-file payloads are retained. Names and library claims remain separate from physical ranges. Links and unsafe names are recorded without following or writing them. Encrypted members are marked as requiring a password. Native codecs are registered individually, without external-program fallback. Library, decoder and adapter allocations share the parser ledger; sparse gaps count toward expansion limits.
+`container.archive` uses pinned libarchive with bundled zlib, liblzma and bzip2 for ZIP, TAR, 7z, gzip, bzip2, XZ/LZMA and UNIX compress streams. Member names, owners, modes, timestamps, link targets and decoded regular-file payloads are retained. Names and library claims remain separate from physical ranges. Links and unsafe names are recorded without following or writing them. Without a supplied session password, protected members remain password-required.
+For ZIP, explicit credentials enable the [documented ZipCrypto and WinZip AES
+combinations](protected-inputs.md), with authentication/CRC and ordinary size/path
+checks before internal payload publication. Encrypted 7z/RAR and other methods remain
+unsupported. Native codecs are registered individually, without external-program fallback. Library, decoder and adapter allocations share the parser ledger; sparse gaps count toward expansion limits.
 
 ## Nested extraction and evidence paths
 

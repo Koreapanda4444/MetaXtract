@@ -16,10 +16,18 @@ C++는 바이너리 파싱·디코딩·원본 메타데이터 추출을 맡고, 
 중복·발견 사항을 검토하며, 선택한 검색 범위 전체에서 파일 관계를 탐색합니다.
 미지원 형식과 부분 추출도 결과에 명시합니다.
 
-이미지·RAW, 오디오·영상, PDF, Office·OLE, HWP·HWPX, EML·MIME, 압축 파일과 일부
+이미지·RAW, 오디오·영상, PDF, Office·OLE, HWP·HWPX, EML·MIME, Outlook MSG,
+명시한 mboxo·mboxrd 메일함, 압축 파일과 일부
 실행파일·글꼴·DICOM·지리정보 형식을 지원합니다. 한글 이메일·문서 속성은 원본을
 보존하면서 전체 CP949와 엄격한 EUC-KR로 해석합니다. 형식·버전별 한계는
-[추출 지원 범위](docs/extraction_KR.md)에 있습니다.
+[추출 지원 범위](docs/extraction_KR.md)에 있습니다. 일반 JPEG·TIFF에서는 지원하는
+Canon·Sony·Fujifilm MakerNote를 해석하며 원문과 표준·제조사 값의 충돌을 함께 보존합니다.
+검증한 형식과 카메라군은 [제조사 지원표](docs/vendor-makernote_KR.md)에 있습니다.
+
+타임라인·발견 사항·해시 중복·시각 유사도·위치 분석을 각각 실행·취소합니다. 작업마다
+케이스 수정 번호와 선택 범위를 고정하고 완료·한도 상태와 진행 상황을 구분합니다.
+스캔 비교와 HTML·JSON 보고서도 디스크 인덱스·페이지 결과를 사용하며 미완료 부분의
+확인 범위를 숨기지 않습니다.
 
 PDF 미리보기는 선택한 한 페이지의 지원되는 ToUnicode 매핑을 해석하며 페이지 배치
 렌더링·OCR은 제공하지 않습니다. PDF 내부 개정 화면은 지원되는 과거 메타데이터·첨부를
@@ -27,14 +35,22 @@ PDF 미리보기는 선택한 한 페이지의 지원되는 ToUnicode 매핑을 
 명시적 인증서 정책을 별도 결과로 제공합니다. 전체 C2PA 규격 적합성이나 내용의 진실을
 증명하는 기능은 아닙니다.
 
-검증된 메타데이터 정제 사본을 개별 또는 영속 일괄 작업으로 만듭니다. 기존 파일은
-덮어쓰지 않으며 재개할 때 완료 사본과 영수증을 다시 확인합니다. 증분 재스캔과 선택형
+검증된 메타데이터 정제 사본을 개별 또는 영속 일괄 작업으로 만듭니다. JPEG·PNG·WebP와
+지원 정적 HEIC·HEIF·AVIF에서 위치·식별 정보·날짜를 선택하거나 지원 비표시 메타데이터를
+전체 제거합니다. 저장 전 실제 관측 변경을 미리 보고 압축 이미지와 검증한 렌더링 관계를
+유지합니다. 기존 파일은 덮어쓰지 않으며 재개 시 완료 사본·저장한 정책·영수증을 재확인합니다. 증분 재스캔과 선택형
 폴더 감시는 디스크에 진행 상태를 보존하고 확인하지 못한 범위를 명시합니다.
 
 선택 CSV·JSONL, 개인정보 가리기 파생본, HTML·JSON 조사 보고서와 검증 가능한 케이스
-번들을 내보냅니다. 보고서도 분석 화면과 같은 범위별 서명·C2PA·개정 상태를 사용하고
+번들을 내보냅니다. CSV 열 프리셋으로 파일 정보·정규화 주장·원시 태그를 고르고
+누락·null·충돌·가림 상태와 일치하는 모든 값을 보존합니다. 보고서도 분석 화면과 같은 범위별 서명·C2PA·개정 상태를 사용하고
 영어·한국어·병기 라벨을 제공합니다. 비식별화는 저장된 원본 레코드를 바꾸거나 원본 파일에
 보이는 정보를 제거하지 않습니다.
+
+지원 PDF·ZipCrypto/WinZip AES ZIP·Standard/Agile 암호화 DOCX·XLSX·PPTX에는 세션 암호를
+사용합니다. 다음에 제출하는 루트 선택에 한해 전용 worker의 익명 파이프로 전달하며,
+저장하거나 다음 대기 작업·중첩 입력에 자동 승계하지 않습니다. 정확한 조합과 한계는
+[암호 제공 분석 안내](docs/protected-inputs_KR.md)에 있습니다.
 
 GUI·CLI는 공통 앱 작업을 사용합니다. 명령·작업 순서는 [앱 안내](docs/application_KR.md),
 저장·분석의 근거와 한계는 [케이스](docs/cases_KR.md)·[분석 안내](docs/analysis_KR.md)에
@@ -134,3 +150,9 @@ README는 처음 실행하는 방법을 안내합니다. `docs/`는 추출 엔�
 | 명시적 콘텐츠 자격 증명 평가 | [C2PA](docs/c2pa.md) | [C2PA](docs/c2pa_KR.md) |
 | 영속 일괄 메타데이터 정제 사본 | [Batch copies](docs/batch_sanitize.md) | [일괄 정제 사본](docs/batch_sanitize_KR.md) |
 | 보고서의 범위별 검증 | [Advanced reports](docs/advanced-verification.md) | [고급 검증 보고서](docs/advanced-verification_KR.md) |
+| Manufacturer MakerNote fields | [Camera metadata](docs/vendor-makernote.md) | [제조사 메타데이터](docs/vendor-makernote_KR.md) |
+| Configurable CSV columns | [CSV exports](docs/csv-exports.md) | [CSV 열 내보내기](docs/csv-exports_KR.md) |
+| Selective image policies | [Image copies](docs/image-policies.md) | [이미지 선택 정제](docs/image-policies_KR.md) |
+| Static HEIC/HEIF and AVIF copies | [HEIF copies](docs/heif-sanitize.md) | [HEIF 정제 사본](docs/heif-sanitize_KR.md) |
+| Outlook MSG and MBOX | [Mail formats](docs/mail-formats.md) | [메일 형식](docs/mail-formats_KR.md) |
+| Session passwords for protected inputs | [Protected inputs](docs/protected-inputs.md) | [암호 제공 분석](docs/protected-inputs_KR.md) |

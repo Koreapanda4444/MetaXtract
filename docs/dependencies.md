@@ -123,3 +123,19 @@ Optional update checks use pinned ureq 3.1.2 with rustls and embedded Mozilla tr
 Linux AppImages additionally contain the pinned type2-runtime 20251108 stub, with statically linked LGPL-2.1 libfuse 3.15.0 and permissive squashfuse/musl/zstd/zlib/mimalloc components. `licenses/appimage/` preserves their original notices. The Linux corresponding-source archive includes the unmodified runtime, its libfuse patch/build recipe, complete libfuse/squashfuse archives and replacement/relinking instructions under `distribution/AppImage/`. GPL libfuse utilities are not included in the runtime. Download inputs are SHA-256 pinned independently of the metadata engine dependencies.
 
 The final distribution uses rusqlite 0.41.0 / SQLite 3.54.1, zip 9.0.5, url 2.5.9 and rustix 1.1.6 security updates. The curve25519 serial backend excludes the affected AVX-512 implementation. See the [dependency security review](security-review.md) for advisory IDs, the scoped exception and remaining maintenance warnings.
+
+Protected ZIP and Office inputs reuse the already pinned qpdf 12.4.2 native AES
+and SHA-512 provider by its explicit `native` name. No OpenSSL/CNG/system-library
+backend is discovered for these C++ paths. The native libarchive build keeps its
+crypto backends disabled; MetaXtract's own bounded ZIP reader performs ZipCrypto
+and AE-1/AE-2 verification. Project-owned SHA-1, HMAC and PBKDF2 adapters implement
+the algorithms prescribed by WinZip and MS-OFFCRYPTO; SHA-1 is not used for new
+evidence signatures. The existing qpdf Apache-2.0 source/notices cover reused
+primitives. No new product dependency or metadata subprocess is introduced.
+
+`conformance/protected_inputs.py` is an optional fixture-generation tool, separate
+from product and CI replay. It uses Python cryptography and python-pptx only when
+regenerating retained inputs. Four unchanged encrypted reference inputs and two
+plain DOCX/XLSX packages come from MIT-licensed msoffcrypto-tool at
+`bdb71ea5dfbdee2f3cd86f8852e74be7a6f15667`; the corpus records exact bytes/hashes
+and `conformance/licenses/msoffcrypto-MIT.txt` retains the original license.

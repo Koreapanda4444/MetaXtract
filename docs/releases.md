@@ -2,6 +2,24 @@
 
 [English](releases.md) | [한국어](releases_KR.md)
 
+## 0.5.0
+
+Independent disk-backed analysis/comparison/reports, supported Canon/Sony/Fujifilm
+MakerNotes, configured CSV columns, selective JPEG/PNG/WebP and static HEIF/AVIF
+copies, MSG/MBOX metadata, and session-password ZIP/Office analysis.
+See [bilingual release notes and exact support limits](release-0.5.0.md).
+The downloaded release's CI, installation and signing reports identify its actual
+build and verification status.
+
+## 0.4.1
+
+[Isolated explicit C2PA evaluation](release-0.4.1.md) retains the existing verification
+meanings while moving assessment into the supervised bundled worker.
+
+## 0.4.0
+
+[Korean documents, evidence-linked verification and repeated collection workflows](release-0.4.0.md).
+
 ## 0.3.0
 
 Completes the existing development plan and [Phase 9 final acceptance](finalization.md). Extended XMP/sidecar associations, bounded C2PA/PDF cryptographic verification, protected PDF sessions, verified sanitized copies, incremental rescans and optional directory monitoring remain in the native desktop/CLI. Final acceptance adds damaged/boundary regressions, rendered GUI evidence, previous-installer upgrade checks, bilingual guide reconciliation and checked source/license/signing provenance.

@@ -136,6 +136,12 @@ information. Export the derivative record, not the preview's original-value comp
 
 ## Selected exports
 
+[Configured CSV columns](csv-exports.md) add a versioned ordered selection of file
+fields, normalized claim keys and exact raw namespace/name pairs. Shared GUI/CLI
+preview and presets retain all values and explicit missing/null/conflict/unresolved/
+redacted states. Redaction is applied before raw or claim column lookup. With no
+column configuration the legacy CSV and JSONL formats below are unchanged.
+
 `export::export_records` streams filtered case pages into JSONL or CSV. JSONL preserves the typed
 record; CSV contains path, MIME, full-range size, status, SHA-256, all claims as JSON, and diagnostic
 count. CSV text cells are quoted and spreadsheet formula prefixes are neutralized. An optional
