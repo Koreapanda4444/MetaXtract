@@ -1,6 +1,7 @@
 #include "ole.hpp"
 #include "hwp.hpp"
 #include "msg.hpp"
+#include "office_crypto.hpp"
 
 #include <array>
 
@@ -240,6 +241,7 @@ public:
         std::uint64_t macros = 0, embeddings = 0, orphans = 0, streams = 0;
         HwpState hwp;
         MsgState msg;
+        OfficeCryptoState office;
         const bool has_msg = std::any_of(directory.begin(), directory.end(), [](const auto& item) { return item.reachable && item.name == "__properties_version1.0"; });
         if (has_msg) {
             for (const auto& item : directory) {
@@ -287,9 +289,20 @@ public:
                     inspect_properties(payload, packet);
                 }
                 inspect_legacy_stream(payload, entry.name, packet, nesting);
-                if (entry.name == "EncryptedPackage" || entry.name == "EncryptionInfo") {
+                // CFB budget depth is one-based: only the selected source at
+                // depth 1 may use its session credential. A native recursive
+                // compound shares ParserContext, so it must not inherit it.
+                const bool encryption_stream = entry.name == "EncryptionInfo" || entry.name == "EncryptedPackage";
+                const bool selected_encryption_stream = nesting == 1 && entry.reachable &&
+                    (entry.path == "/EncryptionInfo" || entry.path == "/EncryptedPackage");
+                if (encryption_stream && (!selected_encryption_stream || source.context.password().data() == nullptr)) {
                     payload.derived("password_required", 1);
                     if (status == ParseStatus::Complete) { status = ParseStatus::Unsupported; }
+                }
+                if (selected_encryption_stream && source.context.password().data() != nullptr) {
+                    charge(bytes.size());
+                    if (entry.path == "/EncryptionInfo") { office.encryption_info = bytes; }
+                    else { office.encrypted_package = bytes; }
                 }
                 if (entry.name == "\1Ole10Native") { ++embeddings; }
                 if (starts(bytes, signature) && !(hwp.recognized && entry.path.starts_with("/BinData/"))) {
@@ -311,7 +324,10 @@ public:
         }
         const auto msg_status = inspect_msg(source, msg);
         if (msg_status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = msg_status; }
-
+        if (nesting == 1 && (!office.encryption_info.empty() || !office.encrypted_package.empty())) {
+            const auto office_status = inspect_office_encryption(source, office);
+            if (office_status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = office_status; }
+        }
         const auto hwp_status = finish_hwp(source, hwp);
         if (hwp_status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = hwp_status; }
         source.derived("stream_count", streams); source.derived("macro_marker_count", macros);

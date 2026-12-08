@@ -1,4 +1,5 @@
 #include "zip.hpp"
+#include "office_crypto.hpp"
 #include "xml.hpp"
 
 #include <set>
@@ -156,8 +157,8 @@ void xml_part(Reader& reader, const std::span<const std::uint8_t> bytes, const s
     }
 }
 
-ParseStatus package(ParserContext& context, bool preview) {
-    Reader reader(context, 0, context.source_size(), "document.package");
+ParseStatus package_reader(Reader& reader, bool preview) {
+    auto& context = reader.context;
     try {
         const auto header = reader.read(0, std::min<std::uint64_t>(reader.size, 4));
         if (!starts(header, "PK")) { return ParseStatus::Unsupported; }
@@ -277,6 +278,12 @@ ParseStatus package(ParserContext& context, bool preview) {
     }
 }
 
+}
+
+ParseStatus inspect_package(Reader& reader, bool preview) { return package_reader(reader, preview); }
+ParseStatus package(ParserContext& context, bool preview) {
+    Reader reader(context, 0, context.source_size(), "document.package");
+    return inspect_package(reader, preview);
 }
 }
 

@@ -198,3 +198,118 @@ fn aes_authentication_agile_integrity_and_standard_checks_reject_tampering() {
         );
     }
 }
+
+#[test]
+fn standard_office_checks_crc_of_opaque_non_metadata_members() {
+    for case in corpus()["failure_cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|case| case["error"] == "MalformedData")
+    {
+        let result = run(case, Some(case["password"].as_str().unwrap().as_bytes()));
+        assert_eq!(
+            result
+                .error
+                .expect("corrupt opaque inner part accepted")
+                .code,
+            NativeErrorCode::MalformedData
+        );
+        assert!(
+            !result
+                .observations
+                .iter()
+                .any(|o| o.key == "decrypted_package_payload")
+        );
+    }
+}
+
+#[test]
+fn native_recursive_compounds_do_not_inherit_the_selected_source_secret() {
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../conformance/corpus/protected-nested-cfb-samples.json"
+    ))
+    .unwrap();
+    for case in corpus["cases"].as_array().unwrap() {
+        let password = case["password"].as_str().unwrap().as_bytes();
+        for credential in [None, Some(password)] {
+            let result = run(case, credential);
+            assert_eq!(
+                result.error.unwrap().code,
+                NativeErrorCode::UnsupportedParser,
+                "{}",
+                case["name"]
+            );
+            let required = result
+                .observations
+                .iter()
+                .filter(|value| value.key == "password_required")
+                .collect::<Vec<_>>();
+            assert_eq!(
+                required.len(),
+                case["expected_flags"].as_u64().unwrap() as usize
+            );
+            assert!(
+                required
+                    .iter()
+                    .all(|value| value.value == RawValue::Unsigned(1) && value.stream_id.is_some())
+            );
+            assert!(
+                !result
+                    .observations
+                    .iter()
+                    .any(|value| value.key == "decrypted_package_payload"
+                        || value.key == "decryption_verification")
+            );
+        }
+        // The same inner ciphertext is supported when explicitly selected as
+        // its own input with a fresh scoped credential.
+        let inner = base64::engine::general_purpose::STANDARD
+            .decode(case["inner_base64"].as_str().unwrap())
+            .unwrap();
+        let input = BoundedInput::from_bytes(inner, InputLimits::default()).unwrap();
+        let selected = extract_parser_authenticated(
+            &input,
+            "document.ole",
+            ParserLimits::default(),
+            Some(password),
+        )
+        .unwrap();
+        assert!(selected.error.is_none(), "{}", case["name"]);
+        assert!(
+            selected
+                .observations
+                .iter()
+                .any(|value| value.key == "decrypted_package_payload")
+        );
+    }
+}
+
+#[test]
+fn absent_office_credential_preserves_per_stream_password_required_observations() {
+    let corpus: serde_json::Value =
+        serde_json::from_str(include_str!("../../../conformance/corpus/native-ole.json")).unwrap();
+    let case = corpus["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "office-encrypted-package-in-ole")
+        .unwrap();
+    let result = run(case, None);
+    assert_eq!(
+        result.error.unwrap().code,
+        NativeErrorCode::UnsupportedParser
+    );
+    let required = result
+        .observations
+        .iter()
+        .filter(|value| value.key == "password_required")
+        .collect::<Vec<_>>();
+    assert_eq!(required.len(), 2);
+    assert!(
+        required
+            .iter()
+            .all(|value| value.value == RawValue::Unsigned(1) && value.stream_id.is_some())
+    );
+    assert_ne!(required[0].stream_id, required[1].stream_id);
+}
