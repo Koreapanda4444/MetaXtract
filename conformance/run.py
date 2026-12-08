@@ -723,6 +723,8 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
             completed += vendor_checks["case_count"]
             from batch_sanitize import regression as batch_regression
             completed += batch_regression(invoke, root)
+            from image_selective import regression as image_selective_regression
+            completed += image_selective_regression(invoke, root)
             c2pa_sources = root / "content-credentials"
             c2pa_sources.mkdir()
             c2pa_cases = _read_json(ROOT / "conformance/corpus/native-c2pa.json")["cases"][:2]
