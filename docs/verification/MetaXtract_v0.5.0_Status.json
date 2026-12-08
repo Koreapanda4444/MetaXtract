@@ -1,0 +1,202 @@
+{
+  "date": "2026-12-08",
+  "phase": "publish_ci_in_progress",
+  "repository": "https://github.com/Koreapanda4444/MetaXtract",
+  "main_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+  "completed_commits": "01-35",
+  "release_published": false,
+  "preparation": {
+    "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
+    "run_id": 47972322357,
+    "conclusion": "success",
+    "jobs": 10
+  },
+  "publication": {
+    "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+    "run_id": 47982287774,
+    "conclusion": null
+  },
+  "last_verified_local": {
+    "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
+    "clean": true,
+    "synchronization_pending": true,
+    "reason": "execution environment offline"
+  },
+  "commits": [
+    {
+      "step": "01",
+      "sha": "169569acab3fdb260baa047c7a18b23d4df7b627",
+      "message": "refactor(analysis): add cancellable scoped analysis jobs"
+    },
+    {
+      "step": "02",
+      "sha": "cd4cfac7733e6561e7b6eb993a6b7724b5f1e3ef",
+      "message": "perf(analysis): stream core analyses through disk indexes"
+    },
+    {
+      "step": "03",
+      "sha": "fb406759d31eff3197fa57f735b63a07098d7641",
+      "message": "perf(analysis): index exact visual and geographic candidates"
+    },
+    {
+      "step": "04",
+      "sha": "4e975f6e11611beb5ba473dc0ed660fdd84af9df",
+      "message": "perf(diff): compare scans with paged disk-backed joins"
+    },
+    {
+      "step": "05",
+      "sha": "86a858b8237893f20e61b77161447dec658e82e8",
+      "message": "feat(gui): run and inspect analyses independently"
+    },
+    {
+      "step": "06",
+      "sha": "14b32f160c93eca63f019023a0a431d26c80758b",
+      "message": "feat(reporting): stream scoped results with explicit coverage"
+    },
+    {
+      "step": "07",
+      "sha": "b3d38b11e1eac6f41d3a90281d8c6ef85487f3e1",
+      "message": "feat(images): decode supported Canon MakerNote fields"
+    },
+    {
+      "step": "08",
+      "sha": "f7a299a987305003e9784d4a2cce13f522ea6ad1",
+      "message": "feat(images): decode supported Sony MakerNote fields"
+    },
+    {
+      "step": "09",
+      "sha": "5355020fb688d7ec4de620a3db9264fc2b93ade0",
+      "message": "feat(images): decode supported Fujifilm MakerNote fields"
+    },
+    {
+      "step": "10",
+      "sha": "0ef4715b5fc80f19ba9f8cdd89dc43d0ca45278d",
+      "message": "feat(analysis): reconcile vendor metadata with preserved provenance"
+    },
+    {
+      "step": "11",
+      "sha": "3cc5474a1471d2ca3b1093266af0fdf2589ead76",
+      "message": "feat(export): stream typed CSV columns with explicit value states"
+    },
+    {
+      "step": "12",
+      "sha": "f80a0f41e6dae4fd5c88a25030283bc077c0fd79",
+      "message": "feat(gui): configure CSV columns and reusable export presets"
+    },
+    {
+      "step": "13",
+      "sha": "4e04229ff6c8687839f46071899d2f48b5626754",
+      "message": "feat(sanitize): add versioned selective policies for JPEG copies"
+    },
+    {
+      "step": "14",
+      "sha": "6e30b2bbbb2c123ab1d6ca4409d21338ddbe2d53",
+      "message": "feat(sanitize): preserve unselected metadata in PNG and WebP copies"
+    },
+    {
+      "step": "15",
+      "sha": "cea54777b44bb3e31143968537eea5d603e4a8e5",
+      "message": "feat(heif): model bounded item graphs for metadata rewriting"
+    },
+    {
+      "step": "16",
+      "sha": "78d36a36f5c8ddc4d4b8d6d412d9d30a18ec2467",
+      "message": "feat(sanitize): create verified HEIC and AVIF metadata-removal copies"
+    },
+    {
+      "step": "17",
+      "sha": "69b83fab80f5dec4708a6082d3810f44dd3f23ac",
+      "message": "feat(gui): integrate image policies with previews and batch receipts"
+    },
+    {
+      "step": "18",
+      "sha": "88497b6adf2d62397ce7b0bbfb5416af40ee625c",
+      "message": "feat(email): parse MSG properties and named metadata"
+    },
+    {
+      "step": "19",
+      "sha": "d1bd07cca2311cf88096ab58e11eb9ba3370b77d",
+      "message": "feat(email): extract MSG recipients and nested attachments"
+    },
+    {
+      "step": "20",
+      "sha": "3e88b38cf36b7b706d6cfe8e4c16ae9edab18fb7",
+      "message": "feat(email): stream mboxo and mboxrd messages with stable identities"
+    },
+    {
+      "step": "21",
+      "sha": "2b8d68903593375cf826480116a4320e809ce337",
+      "message": "feat(analysis): integrate MSG and MBOX into metadata workflows"
+    },
+    {
+      "step": "22",
+      "sha": "237ebf5b3fe59414eeb9c7117eb878a1a3c7f44a",
+      "message": "refactor(worker): scope session secrets for protected inputs"
+    },
+    {
+      "step": "23",
+      "sha": "f5a14386e15c4edab06c130aab980ee732199c3a",
+      "message": "feat(archive): inspect password-supplied ZipCrypto entries"
+    },
+    {
+      "step": "24",
+      "sha": "3f124e1516a4ccad711547fe5b1ef347bb4440c5",
+      "message": "feat(archive): verify password-supplied WinZip AES entries"
+    },
+    {
+      "step": "25",
+      "sha": "bf62a777781518ee87fe2ca46675a967f2439e90",
+      "message": "feat(documents): inspect standard-encrypted OOXML packages"
+    },
+    {
+      "step": "26",
+      "sha": "c5f4f9df390946374f0d336e8efaf72f7b52844f",
+      "message": "feat(documents): verify agile-encrypted OOXML packages"
+    },
+    {
+      "step": "27",
+      "sha": "d351f046a6d5003433f03717db3308cc299941e4",
+      "message": "feat(gui): expose scoped passwords for scans and inspections"
+    },
+    {
+      "step": "28",
+      "sha": "89f40b30bd1fd10b89559d37ea042d6a35a6f275",
+      "message": "test(analysis): verify large-case parity and bounded resource use"
+    },
+    {
+      "step": "29",
+      "sha": "7540e5d76cc264d603ee9e7a5598f70655c310a7",
+      "message": "test(extraction): cover vendor metadata and mail file workflows"
+    },
+    {
+      "step": "30",
+      "sha": "2881491b9913be893aa3c8299e7c317f3215e076",
+      "message": "test(sanitize): verify selective copies and configurable exports"
+    },
+    {
+      "step": "31",
+      "sha": "a069a87145fdd0960ac5b3e9cd2cadaf4fc4d15a",
+      "message": "test(worker): verify protected-input isolation and secret handling"
+    },
+    {
+      "step": "32",
+      "sha": "ab87cacc3cdd4e63634b89857de61e3fddf0e566",
+      "message": "test(packaging): verify new workflows and previous-version upgrades"
+    },
+    {
+      "step": "33",
+      "sha": "13b0d53135af678ac45d8aa12a1cff08805b5d75",
+      "message": "docs: document expanded extraction and metadata workflows"
+    },
+    {
+      "step": "34",
+      "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
+      "message": "chore(release): prepare MetaXtract 0.5.0"
+    },
+    {
+      "step": "35",
+      "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+      "message": "chore(release): publish MetaXtract 0.5.0"
+    }
+  ]
+}
