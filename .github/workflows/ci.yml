@@ -201,6 +201,15 @@ jobs:
           name: large-scale-acceptance
           path: ${{ runner.temp }}/large-scale-acceptance.json
           if-no-files-found: error
+      - name: Measure scoped analysis with 10050 records and 4100 visual and location samples
+        if: runner.os == 'Linux'
+        run: python conformance/analysis_scale.py --report "${{ runner.temp }}/scoped-analysis-scale.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: scoped-analysis-scale
+          path: ${{ runner.temp }}/scoped-analysis-scale.json
+          if-no-files-found: error
       - name: Save reviewed native source cache
         if: success() && steps.native-source-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
