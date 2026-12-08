@@ -23,3 +23,8 @@ metaxtract-core = { workspace = true, features = ["conformance"] }
 name = "c2pa_worker"
 path = "tests/c2pa_worker.rs"
 harness = false
+
+[[test]]
+name = "protected_worker"
+path = "tests/protected_worker.rs"
+harness = false

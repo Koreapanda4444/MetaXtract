@@ -448,3 +448,7 @@ jobs:
         env:
           METAXTRACT_SANITIZERS: address,undefined
         run: python conformance/run.py
+      - name: Check authenticated inputs and selective copies with native sanitizers
+        env:
+          METAXTRACT_SANITIZERS: address,undefined
+        run: cargo test -p metaxtract-native --features conformance --test protected_inputs --test image_selective --locked

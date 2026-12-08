@@ -8,19 +8,19 @@ from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
 import datetime
-import importlib.metadata
+import hashlib
 import hmac
+import importlib.metadata
 import io
 import json
-from pathlib import Path
 import struct
 import subprocess
 import zipfile
 import zlib
+from pathlib import Path
 
-from hwp import compound, FREE
+from hwp import FREE, compound
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_REVISION = "bdb71ea5dfbdee2f3cd86f8852e74be7a6f15667"
@@ -123,9 +123,12 @@ def office_agile(payload, password, bits, spins=1000, declared_spins=None):
     salt, data_salt = bytes(range(16)), bytes(range(16, 32))
     key, verifier = bytes(range(bits // 8)), bytes(range(32, 48))
     value = iterated(password, salt, spins, algorithm)
-    digest = lambda data: hashlib.new(algorithm, data).digest()
-    derive = lambda block: (digest(value + bytes.fromhex(block)) + bytes([0x36] * 32))[:bits // 8]
-    b64 = lambda data: base64.b64encode(data).decode()
+    def digest(data):
+        return hashlib.new(algorithm, data).digest()
+    def derive(block):
+        return (digest(value + bytes.fromhex(block)) + bytes([0x36] * 32))[:bits // 8]
+    def b64(data):
+        return base64.b64encode(data).decode()
     enc_verifier = aes(verifier, derive("fea7d2763b4b9e79"), salt)
     enc_hash = aes(pad(digest(verifier)), derive("d7aa0f6d3061344e"), salt)
     enc_key = aes(key, derive("146e0be7abacd0d6"), salt)
@@ -175,7 +178,8 @@ def write(reference):
     presentation.core_properties.modified = datetime.datetime(2026, 1, 1)
     slide = presentation.slides.add_slide(presentation.slide_layouts[6])
     slide.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text = "Protected presentation 메타데이터"
-    output = io.BytesIO(); presentation.save(output)
+    output = io.BytesIO()
+    presentation.save(output)
     normalized = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(output.getvalue())) as produced, zipfile.ZipFile(normalized, "w") as archive:
         for entry in produced.infolist():
@@ -214,7 +218,8 @@ def write(reference):
         archive.writestr("ppt/media/opaque.bin", b"Opaque protected Office rendering payload")
     opaque = bytearray(compact.getvalue())
     with zipfile.ZipFile(io.BytesIO(opaque)) as archive:
-        entry = archive.getinfo("ppt/media/opaque.bin"); at = entry.header_offset
+        entry = archive.getinfo("ppt/media/opaque.bin")
+        at = entry.header_offset
         name_length, extra_length = struct.unpack_from("<HH", opaque, at + 26)
         opaque[at + 30 + name_length + extra_length] ^= 1
     damaged = office_standard(bytes(opaque), PASSWORD)
