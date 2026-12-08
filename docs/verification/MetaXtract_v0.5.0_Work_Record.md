@@ -22,7 +22,8 @@
 - 새 scoped artifact16133933447:2310bytes,ZIP SHA256 `e174102d64775ecbe933987a07ed28d98357e11abd30133f5c35f1cc8166936c`.
 - 새 actual-file artifact16133248129:3022bytes,ZIP SHA256 `bac9ce78bcfd3a60d2490557a9401f966f5b889cd154fe27c280f3049fdfc2e2`.
 - 새 수치는 완료 로그와 GitHub artifact 메타데이터에서 확인했다. 실행 환경 오프라인으로 새 ZIP 본문은 직접 디코드하지 않았으며, 아래 상세 clean/input-digest/작업별 수치는 직접 읽은 준비 SHA 결과로 구분한다.
-- 게시 CI의 나머지 OS·sanitizer·설치 검증은 아직 진행 중이다. 정식 릴리즈 완료로 표시하지 않는다.
+- 게시 SHA의 sanitizer job147194266429도 전체 성공했다. 실제 로그에서 ASan/UBSan native1/1, FFI976, selective7/7, protected8/8과 detect_leaks/halt/UBSan stacktrace 설정을 확인했다. sanitizer 오류 보고가 없다.
+- 게시 CI의 나머지 OS·설치 검증은 아직 진행 중이다. 정식 릴리즈 완료로 표시하지 않는다.
 
 ## 구현 범위
 

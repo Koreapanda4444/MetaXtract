@@ -43,6 +43,18 @@
         "sha256": "bac9ce78bcfd3a60d2490557a9401f966f5b889cd154fe27c280f3049fdfc2e2",
         "body_read": false
       }
+    },
+    "sanitizers": {
+      "job_id": 147194266429,
+      "conclusion": "success",
+      "native_ctest": 1,
+      "ffi_contracts": 976,
+      "image_selective": 7,
+      "protected_inputs": 8,
+      "asan_options": "detect_leaks=1:halt_on_error=1",
+      "ubsan_options": "halt_on_error=1:print_stacktrace=1",
+      "native_instrumentation": "address,undefined",
+      "sanitizer_errors_reported": false
     }
   },
   "last_verified_local": {
