@@ -14,6 +14,8 @@ pub struct Validation {
     step: u8,
     started: Instant,
     original: Vec<u8>,
+    csv_preview: Option<serde_json::Value>,
+    csv_verified: bool,
     advanced: Option<crate::advanced_acceptance::AdvancedAcceptance>,
 }
 impl Validation {
@@ -23,6 +25,8 @@ impl Validation {
             step: 0,
             started: Instant::now(),
             original: vec![],
+            csv_preview: None,
+            csv_verified: false,
             advanced: None,
         }
     }
@@ -111,8 +115,91 @@ impl Desktop {
                         return Err(io::Error::other("Desktop analysis snapshot differs"));
                     }
                     self.tab = Tab::Workflows;
+                    self.workflows.select_action(0);
+                    self.workflows.format = 1;
+                    self.workflows.scope = 1;
+                    self.workflows.redact = false;
+                    self.workflows.csv.enabled = true;
+                    self.workflows.csv.columns = Default::default();
+                    self.workflows.csv.columns.columns.push(
+                        metaxtract_app::analysis::export::CsvColumn {
+                            label: "absent claim".into(),
+                            source: metaxtract_app::analysis::export::CsvColumnSource::Claim {
+                                key: "fixture.unavailable".into(),
+                            },
+                            representation: Default::default(),
+                        },
+                    );
+                    metaxtract_app::workflows::write_json(
+                        &validation.directory.join("validation-csv-columns.json"),
+                        &self.workflows.csv.columns,
+                    )?;
+                    self.preview_csv_columns(ctx);
                 }
                 5..=8 => {
+                    if validation.step == 5 {
+                        let preview = self.current_csv_preview().ok_or_else(|| {
+                            io::Error::other("Configured CSV GUI preview did not complete")
+                        })?;
+                        if preview.rows.len() != 1
+                            || preview.more
+                            || preview.rows[0].last().is_none_or(|c| {
+                                c.state != metaxtract_app::analysis::export::CsvValueState::Missing
+                            })
+                        {
+                            return Err(io::Error::other(
+                                "Configured CSV GUI preview values or states differ",
+                            ));
+                        }
+                        validation.csv_preview =
+                            Some(serde_json::to_value(preview).map_err(io::Error::other)?);
+                        let columns = self.workflows.csv.columns.clone();
+                        self.workflows.preset_name = "Installed configured CSV acceptance".into();
+                        self.save_workflow_preset()?;
+                        let reopened = crate::settings::Settings::load();
+                        let preset = reopened
+                            .presets
+                            .into_iter()
+                            .find(|p| p.name == "Installed configured CSV acceptance")
+                            .ok_or_else(|| {
+                                io::Error::other("Configured CSV desktop preset was not saved")
+                            })?;
+                        self.workflows.csv.enabled = false;
+                        self.workflows.csv.columns = Default::default();
+                        self.apply_preset(preset)?;
+                        if !self.workflows.csv.enabled || self.workflows.csv.columns != columns {
+                            return Err(io::Error::other(
+                                "Configured CSV desktop preset changed when reopened",
+                            ));
+                        }
+                    }
+                    if validation.step == 6 {
+                        let case = self
+                            .case
+                            .as_ref()
+                            .ok_or_else(|| io::Error::other("Configured CSV case disappeared"))?;
+                        let request = metaxtract_app::csv_export::CsvExportRequest::new(
+                            case,
+                            self.active_query(false)?,
+                            self.workflows.csv.columns.clone(),
+                        )?;
+                        let reference = validation.directory.join("validation-csv-reference.csv");
+                        metaxtract_app::csv_export::create(case, &request, &reference)?;
+                        if std::fs::read(&reference)?
+                            != std::fs::read(validation.directory.join("validation.csv"))?
+                        {
+                            return Err(io::Error::other(
+                                "Configured CSV GUI output differs from shared app/CLI export",
+                            ));
+                        }
+                        metaxtract_app::workflows::write_json(
+                            &validation.directory.join("validation-csv-preview.json"),
+                            validation.csv_preview.as_ref().ok_or_else(|| {
+                                io::Error::other("Configured CSV preview evidence disappeared")
+                            })?,
+                        )?;
+                        validation.csv_verified = true;
+                    }
                     if validation.step > 5 {
                         let previous = [
                             "validation.csv",
@@ -318,7 +405,7 @@ impl Desktop {
                 }
                 let value = match result {
                     Ok(true) => {
-                        serde_json::json!({"ok":true,"open_scan_search_inspect_analyze_export":true,"source_preserved":true,"sanitized_copy":true,"incremental_rescan":true,"monitor_start_pause_resume_stop":true,"rendered_frame":"desktop-frame.ppm","acceptance_mode":"automated_native_gui; not manual usability review","advanced_acceptance":advanced})
+                        serde_json::json!({"ok":true,"open_scan_search_inspect_analyze_export":true,"source_preserved":true,"sanitized_copy":true,"configured_csv_preview_preset_export":validation.csv_verified,"incremental_rescan":true,"monitor_start_pause_resume_stop":true,"rendered_frame":"desktop-frame.ppm","acceptance_mode":"automated_native_gui; not manual usability review","advanced_acceptance":advanced})
                     }
                     Err(e) => {
                         serde_json::json!({"ok":false,"error":e.to_string(),"advanced_acceptance":advanced})

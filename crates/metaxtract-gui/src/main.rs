@@ -9,6 +9,7 @@ mod c2pa;
 mod categories;
 mod commands;
 mod components;
+mod csv_columns;
 mod dashboard;
 mod desktop;
 mod duplicate_review;

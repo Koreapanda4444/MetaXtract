@@ -264,6 +264,15 @@ pub fn run(args: &Args) -> io::Result<Value> {
                 "jsonl" => a::export::ExportFormat::Jsonl,
                 _ => return Err(invalid("export format must be csv or jsonl")),
             };
+            if let Some(path) = args.flag_path("columns") {
+                if !matches!(format, a::export::ExportFormat::Csv) {
+                    return Err(invalid("--columns requires --format csv"));
+                }
+                let columns = app::csv_export::read_columns(&path)?;
+                let mut request = app::csv_export::CsvExportRequest::new(&case, q, columns)?;
+                request.redaction = profile;
+                return value(app::csv_export::create(&case, &request, &args.path(3)?)?);
+            }
             value(a::export::export_records(
                 &case,
                 &q,

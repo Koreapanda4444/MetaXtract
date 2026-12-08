@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "columns": [
+    {"label": "path", "source": {"kind": "file", "field": "path"}},
+    {"label": "title", "source": {"kind": "claim", "key": "metadata.title"}},
+    {"label": "author", "source": {"kind": "claim", "key": "metadata.author"}},
+    {"label": "created", "source": {"kind": "claim", "key": "metadata.created"}},
+    {"label": "modified", "source": {"kind": "claim", "key": "metadata.modified"}}
+  ]
+}

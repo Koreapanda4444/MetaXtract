@@ -101,12 +101,12 @@ impl Args {
                 _ => return Err(invalid("unknown case command")),
             },
             "search" => (3, 3, &["query", "order", "limit", "cursor", "save"]),
-            "export" => (4, 4, &["query", "order", "format", "profile"]),
+            "export" => (4, 4, &["query", "order", "format", "profile", "columns"]),
             "redact" => {
                 if self.flags.contains_key("preview") {
                     (3, 3, &["query", "order", "profile", "preview"])
                 } else {
-                    (4, 4, &["query", "order", "format", "profile"])
+                    (4, 4, &["query", "order", "format", "profile", "columns"])
                 }
             }
             "report" => (

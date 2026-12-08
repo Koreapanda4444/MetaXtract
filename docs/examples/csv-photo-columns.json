@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "columns": [
+    {"label": "path", "source": {"kind": "file", "field": "path"}},
+    {"label": "captured", "source": {"kind": "claim", "key": "metadata.captured"}},
+    {"label": "camera", "source": {"kind": "claim", "key": "metadata.device_model"}},
+    {"label": "raw TIFF model", "source": {"kind": "raw", "namespace": "image.tiff.ifd0", "name": "model"}},
+    {"label": "size", "source": {"kind": "file", "field": "size_bytes"}, "representation": "text_array"}
+  ]
+}

@@ -44,6 +44,7 @@ impl PathEntry {
     }
 }
 pub struct WorkflowsUi {
+    pub(crate) csv: crate::csv_columns::CsvUi,
     pub(crate) report_control: Option<a::streamed_report::ReportControl>,
     report_content: bool,
     pub(crate) batch: crate::batch_sanitize::BatchSanitizeUi,
@@ -74,6 +75,7 @@ pub struct WorkflowsUi {
 impl Default for WorkflowsUi {
     fn default() -> Self {
         Self {
+            csv: Default::default(),
             report_control: None,
             report_content: false,
             batch: Default::default(),
@@ -344,6 +346,9 @@ impl Desktop {
                     ui.selectable_value(&mut self.workflows.format, 0, "JSONL");
                     ui.selectable_value(&mut self.workflows.format, 1, "CSV");
                 });
+                if self.workflows.format == 1 {
+                    self.csv_columns_view(ui);
+                }
                 self.workflow_path_row(ui, Field::Output, crate::i18n::tr("Output"));
             }
             1 => {
@@ -706,7 +711,7 @@ impl Desktop {
         }
     }
 
-    fn read_profile(&self) -> io::Result<RedactionProfile> {
+    pub(crate) fn read_profile(&self) -> io::Result<RedactionProfile> {
         if self.workflows.profile.len() > 65536 {
             return Err(io::Error::other("Profile exceeds 64 KiB"));
         }
@@ -765,6 +770,7 @@ impl Desktop {
         let analyst = self.workflows.analyst.clone();
         let baseline = self.workflows.baseline.clone();
         let format = self.workflows.format;
+        let csv_columns = (self.workflows.csv.enabled && format == 1).then(|| self.workflows.csv.columns.clone());
         let report_language = match self.workflows.report_language {
             0 => a::reporting::ReportLanguage::English,
             1 => a::reporting::ReportLanguage::Korean,
@@ -804,7 +810,15 @@ impl Desktop {
             let public=||if trusted {w::read_text(path(Field::Public)?,16384).map(Some)}else{Ok(None)};
             match action {
                 18=>{let mut request=app::sanitize::SanitizeRequest::new(path(Field::Input)?.clone(),path(Field::Output)?.clone());request.allow_signature_invalidation=allow_signature_invalidation;request.options.sanitize_property_mask=property_mask;value(app::sanitize::create_copy(&request,app::core::scan::ScanControl::new())?)},
-                0=>value(a::export::export_records(case()?,query.as_ref().expect("prepared query"),path(Field::Output)?,if format==0{a::export::ExportFormat::Jsonl}else{a::export::ExportFormat::Csv},profile.as_ref(),Default::default())?),
+                0=> {
+                    if let Some(columns)=csv_columns {
+                        let mut request=app::csv_export::CsvExportRequest::new(case()?,query.as_ref().expect("prepared query").clone(),columns)?;
+                        request.redaction=profile;
+                        value(app::csv_export::create(case()?,&request,path(Field::Output)?)?)
+                    } else {
+                        value(a::export::export_records(case()?,query.as_ref().expect("prepared query"),path(Field::Output)?,if format==0{a::export::ExportFormat::Jsonl}else{a::export::ExportFormat::Csv},profile.as_ref(),Default::default())?)
+                    }
+                },
                 1=>{w::write_json(path(Field::Output)?,&profile.expect("prepared profile"))?;value(serde_json::json!({"profile_saved":true}))},
                 2=> {
                     let case=case()?;let mut options=w::report_options(&title,&analyst)?;options.redaction=profile;options.language=report_language;

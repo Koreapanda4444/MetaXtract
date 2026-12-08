@@ -215,11 +215,17 @@ impl Desktop {
         let Some(scan) = self.active_scan.clone() else {
             return;
         };
+        let columns =
+            (csv && self.workflows.csv.enabled).then(|| self.workflows.csv.columns.clone());
         match app::workflows::selected_query(&scan, &self.records.selected) {
             Ok(q) => self.task(
                 ctx,
                 crate::i18n::tr("Exporting selection"),
                 move || {
+                    if let Some(columns) = columns {
+                        let request = app::csv_export::CsvExportRequest::new(&case, q, columns)?;
+                        return app::csv_export::create(&case, &request, &path);
+                    }
                     app::analysis::export::export_records(
                         &case,
                         &q,

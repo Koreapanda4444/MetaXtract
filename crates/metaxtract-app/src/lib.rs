@@ -3,6 +3,7 @@
 pub mod analysis_jobs;
 pub mod batch_sanitize;
 pub mod c2pa;
+pub mod csv_export;
 pub mod monitor;
 pub mod preview;
 pub mod report;
