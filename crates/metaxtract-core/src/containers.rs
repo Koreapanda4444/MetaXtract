@@ -162,8 +162,14 @@ pub(crate) fn selected_parsers(bytes: &[u8], name: &[u8]) -> Vec<&'static str> {
     {
         result.push("media.details");
     }
-    if lower.ends_with(".eml")
+    if lower.ends_with(".mboxo") {
+        result.push("email.mboxo");
+    } else if lower.ends_with(".mboxrd") {
+        result.push("email.mboxrd");
+    } else if lower.ends_with(".eml")
         || lower.ends_with(".mime")
+        || lower.ends_with(".mbox")
+        || bytes.starts_with(b"From ")
         || bytes.starts_with(b"From:")
         || bytes.starts_with(b"Subject:")
         || bytes.starts_with(b"Received:")
@@ -218,7 +224,14 @@ fn payload_kind(parser: &str, key: &str) -> Option<EvidenceKind> {
         ("container.archive", "member_payload") => Some(EvidenceKind::ArchiveMember),
         ("document.ole", "embedded_payload") => Some(EvidenceKind::EmbeddedObject),
         ("document.ole", "stream_payload") => Some(EvidenceKind::AlternateStream),
-        ("email.mime", "body_payload") => Some(EvidenceKind::Attachment),
+        ("document.ole", "attachment_payload") => Some(EvidenceKind::Attachment),
+        ("document.ole", "decrypted_package_payload") => Some(EvidenceKind::EmbeddedObject),
+        ("email.mime" | "email.mboxo" | "email.mboxrd", "message_payload") => {
+            Some(EvidenceKind::EmbeddedObject)
+        }
+        ("email.mime" | "email.mboxo" | "email.mboxrd", "body_payload") => {
+            Some(EvidenceKind::Attachment)
+        }
         ("pdf.metadata", "attachment_data") => Some(EvidenceKind::Attachment),
         _ => None,
     }
@@ -523,6 +536,8 @@ fn extract_input(
                         0
                     },
                 )?
+            } else if file_root && matches!(id, "container.archive" | "document.ole") {
+                metaxtract_native::extract_parser_authenticated(&input, id, available, password)?
             } else {
                 extract_parser(&input, id, available)?
             };
@@ -580,7 +595,7 @@ fn extract_input(
                 let Some(mut kind) = payload_kind(id, &observation.key) else {
                     continue;
                 };
-                if id == "email.mime" {
+                if id.starts_with("email.") && observation.key == "body_payload" {
                     let part = observation.namespace.trim_end_matches(".body.decoded");
                     let attachment = result.observations.iter().any(|field| {
                         field.namespace == part
@@ -712,4 +727,33 @@ fn extract_input(
         }
     }
     Ok(output)
+}
+
+#[cfg(test)]
+mod mail_selection_tests {
+    use super::*;
+
+    #[test]
+    fn declared_mbox_extensions_select_one_quoting_interpretation() {
+        let bytes = b"From a@example.invalid Mon Dec  7 12:00:00 2026\nSubject: Test\n\nBody\n";
+        assert_eq!(
+            selected_parsers(bytes, b"mail.mboxrd"),
+            vec!["email.mboxrd"]
+        );
+        assert_eq!(selected_parsers(bytes, b"mail.mboxo"), vec!["email.mboxo"]);
+        assert_eq!(selected_parsers(bytes, b"mail.mbox"), vec!["email.mime"]);
+        assert_eq!(selected_parsers(bytes, b"mail.dat"), vec!["email.mime"]);
+        assert_eq!(
+            payload_kind("email.mboxrd", "message_payload"),
+            Some(EvidenceKind::EmbeddedObject)
+        );
+        assert_eq!(
+            payload_kind("document.ole", "attachment_payload"),
+            Some(EvidenceKind::Attachment)
+        );
+        assert_eq!(
+            payload_kind("document.ole", "decrypted_package_payload"),
+            Some(EvidenceKind::EmbeddedObject)
+        );
+    }
 }
