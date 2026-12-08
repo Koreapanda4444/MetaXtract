@@ -1,0 +1,36 @@
+# Camera regression sample notices
+
+Fixtures are test data; none is an executable runtime dependency or a tag dictionary.
+Original byte identities and source paths are in each corpus record. Synthetic fixtures
+are MetaXtract-authored and have no third-party image content.
+
+## Canon DIGITAL IXUS 400
+
+`native-vendor-canon.json`: unchanged `jpg/Canon_DIGITAL_IXUS_400.jpg` from
+[ianare/exif-samples](https://github.com/ianare/exif-samples/tree/5332a9cf0220e9c6c93f88a187daa90808051e10),
+original [Ducati749.jpg](https://commons.wikimedia.org/wiki/File:Ducati749.jpg).
+Author: Monster1000 (original uploader; embedded camera owner Jean-Pierre Grignon).
+The upstream test repository resized the picture using GIMP; MetaXtract retains its
+fixture bytes unchanged. Licensed under [CC BY-SA 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/)
+([legal code](https://creativecommons.org/licenses/by-sa/3.0/legalcode)). The image
+and adaptations remain under that license; this does not license the application code
+under CC BY-SA. Source description also offers GFDL 1.2 or later; this redistribution
+selects CC BY-SA 3.0. No endorsement is implied.
+
+## Canon PowerShot S70
+
+The unchanged libexif metadata-only capture already retained in
+`native-camera-captures.json` is reused with additional assertions. Its LGPL-2.1-or-later
+notice remains in `libexif-COPYING.txt`; see the recorded original Git revision/blobs.
+
+## Format-fact references
+
+The independently written bounded reader uses numerical format facts, not copied code
+or a copied tag table. Canon's TIFF base, settings-array positions and basic tags are
+cross-checked with David Burren's Canon MakerNote research and Evan Hunter's
+[Canon format notes](https://www.ozhiker.com/electronics/pjmt/jpeg_info/canon_mn.html).
+A small set of identifiers is cross-checked with Apache-2.0 metadata-extractor
+(revision `4d5cd46935c1987d8b19bfb49f3a24eb1d832e53`), Copyright 2002-2026 Drew Noakes
+and contributors. Its original Apache license is retained as
+`metadata-extractor-Apache-2.0.txt`. No Exiv2 or ExifTool implementation/table is copied
+or distributed. ExifTool, when separately installed, is a verification tool only.

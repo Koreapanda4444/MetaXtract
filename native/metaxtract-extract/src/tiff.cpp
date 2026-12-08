@@ -1,4 +1,5 @@
 #include "format.hpp"
+#include "vendor_makernote.hpp"
 
 #include <bit>
 #include <set>
@@ -104,6 +105,8 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
     reader.derived("byte_order_little", little ? 1 : 0);
     reader.derived("bigtiff", big ? 1 : 0);
     std::set<std::uint64_t> visited;
+    std::string manufacturer;
+    bool malformed_vendor_note = false;
     std::uint32_t directories = 0;
     const auto count_width = big ? 8U : 2U;
     const auto entry_width = big ? 20U : 12U;
@@ -131,6 +134,25 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
         reader.require(offset + count_width, table_bytes + inline_width);
         auto directory = reader.window(0, reader.size, item.group);
         std::uint64_t thumbnail_offset = 0, thumbnail_length = 0;
+        // Make may occur after EXIF in the table. Resolve it before following the
+        // MakerNote; duplicate/oversized declarations cannot select a vendor.
+        if (metadata && item.group == reader.group + ".ifd0") {
+            unsigned makes = 0;
+            for (std::uint64_t index = 0; index < count; ++index) {
+                directory.checkpoint();
+                const auto at = offset + count_width + index * entry_width;
+                const auto entry = directory.read(at, entry_width);
+                if (integer(entry, 0, 2, little) != 271) { continue; }
+                ++makes;
+                const auto quantity = integer(entry, 4, big ? 8 : 4, little);
+                if (integer(entry, 2, 2, little) != 2 || quantity == 0 || quantity > 256) { continue; }
+                const auto value_at = quantity <= inline_width ? at + (big ? 12 : 8) : integer(entry, big ? 12 : 8, inline_width, little);
+                const auto bytes = directory.read(value_at, quantity);
+                manufacturer.assign(bytes.begin(), bytes.end());
+                while (!manufacturer.empty() && manufacturer.back() == '\0') { manufacturer.pop_back(); }
+            }
+            if (makes != 1) { manufacturer.clear(); }
+        }
         for (std::uint64_t index = 0; index < count; ++index) {
             directory.entry();
             const auto at = offset + count_width + index * entry_width;
@@ -227,8 +249,18 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
                 else { inspect_iptc(packet); }
             }
             const auto nikon_note = metadata && tag == 37500 && length >= 18 && starts(raw, std::string_view("Nikon\0\2\0\0\0", 10));
+            const auto canon_note = metadata && tag == 37500 && manufacturer == "Canon";
             const auto apple = metadata && tag == 37500 && length >= 16 && starts(raw, std::string_view("Apple iOS\0", 10));
             directory.put(key, kind, std::move(value), value_at, std::move(raw), encoding, tag, true);
+            if (canon_note) {
+                if (!directory.context.budget().check_depth(item.depth + 1)) { throw Failure{ParseStatus::Internal, "Canon maker-note depth limit", directory.base}; }
+                try { vendor_note::canon(directory, value_at, length, little); }
+                catch (const Failure& error) {
+                    if (error.status != ParseStatus::Malformed) { throw; }
+                    directory.diagnostic("canon_maker_note_malformed", error.message, value_at);
+                    malformed_vendor_note = true;
+                }
+            }
             if (nikon_note) {
                 auto note = directory.window(value_at + 10, length - 10, directory.group + ".maker_note.nikon");
                 inspect_tiff(note, true, item.depth + 1);
@@ -250,6 +282,7 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
         }
     }
     reader.derived("directory_count", directories);
+    if (malformed_vendor_note) { throw Failure{ParseStatus::Malformed, "Malformed vendor MakerNote; raw and earlier decoded fields retained", reader.base}; }
 }
 
 }
