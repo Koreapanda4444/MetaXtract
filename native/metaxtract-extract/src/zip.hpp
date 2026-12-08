@@ -14,6 +14,10 @@ struct ZipEntry final {
     std::uint32_t crc = 0;
     std::uint16_t flags = 0;
     std::uint16_t compression = 0;
+    std::uint16_t dos_time = 0;
+    std::uint16_t aes_version = 0;
+    std::uint16_t aes_compression = 0;
+    std::uint8_t aes_strength = 0;
     bool zip64_sizes = false;
     std::uint64_t index = 0;
 };

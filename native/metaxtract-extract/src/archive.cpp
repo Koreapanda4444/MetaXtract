@@ -50,7 +50,41 @@ void signed_number(Reader& reader, const std::string& key, const std::int64_t va
     reader.decoded(key, ValueKind::Signed, std::to_string(value), packet, 2, "integer");
 }
 
+ParseStatus inspect_password_zip(Reader& source) {
+    const auto entries = zip_directory(source);
+    source.decoded("archive_format", ValueKind::Text, "ZIP", "archive");
+    auto status = ParseStatus::Complete;
+    for (const auto& entry : entries) {
+        source.checkpoint();
+        const auto packet = "archive.entry" + std::to_string(entry.index) + "/" + path_component(entry.name);
+        Reader field(source.context, std::span<const std::uint8_t>{}, "container.archive.entry" + std::to_string(entry.index), packet);
+        field.derived("member_index", entry.index); field.derived("encrypted", (entry.flags & 1U) != 0 ? 1 : 0);
+        field.decoded("filename", ValueKind::DecodedBytes, entry.name, packet, 2, "library_bytes");
+        field.derived("unsafe_name", unsafe_member_name(entry.name) ? 1 : 0);
+        field.derived("declared_size", entry.size);
+        if (entry.name.ends_with('/')) { continue; }
+        try {
+            const auto payload = zip_payload(source, entry);
+            if ((entry.flags & 1U) != 0) {
+                field.derived("password_required", 0);
+                field.decoded("decryption_verification", ValueKind::Text, entry.aes_version != 0 ? "authenticated_hmac_sha1_80" : "password_header_and_crc32_only", packet);
+            }
+            field.derived("decoded_size", payload.size());
+            field.decoded("member_payload", ValueKind::DecodedBytes, {payload.begin(), payload.end()}, packet, 3, "binary");
+        } catch (const Failure& failure) {
+            if (source.context.budget().status() != BudgetStatus::Ok) { throw; }
+            field.diagnostic("protected_member_failure", failure.message, 0);
+            if (failure.status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = failure.status; }
+        }
+    }
+    source.derived("member_count", entries.size());
+    return status;
+}
+
 ParseStatus inspect_archive(Reader& source) {
+    if (source.context.password().data() != nullptr && source.size >= 4 && starts(source.read(0, 4), "PK")) {
+        return inspect_password_zip(source);
+    }
     if (!source.context.budget().reserve_allocation(ArchiveBudgetScope::emergency_bytes)) {
         throw Failure{ParseStatus::AllocationFailure, "Archive working memory budget exceeded", 0};
     }

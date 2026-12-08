@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "reference_revision": "bdb71ea5dfbdee2f3cd86f8852e74be7a6f15667",
+  "verification_only_producers": {
+    "cryptography": "50.0.0",
+    "python-pptx": "1.0.2"
+  },
+  "cases": [
+    {
+      "name": "zip-zipcrypto-stored",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQgAAAAAAADuWdEKJgAAABoAAAAMAAAAZXZpZGVuY2UudHh0iFnzBE2G3awoYJQe8tvUSpEpODrXZkx7Wz8b8fj/WesmsPaj5RJQSwECFAAUAAEIAAAAAAAA7lnRCiYAAAAaAAAADAAAAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0UEsFBgAAAAABAAEAOgAAAFAAAAAAAA==",
+      "sha256": "4125f3853da07e9598768533346e1b75ba1846e63ea69df441ae8533f5c55a29",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-zipcrypto-deflate",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQgIAAAAAADuWdEKKQAAABoAAAAMAAAAZXZpZGVuY2UudHh0iFnzBE2G3awoYJQeqUuJQspa4yR4rqZuyqFzuIusd9H7+bt1IRmGrqdQSwECFAAUAAEICAAAAAAA7lnRCikAAAAaAAAADAAAAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0UEsFBgAAAAABAAEAOgAAAFMAAAAAAA==",
+      "sha256": "07f6b4c7175ff08acf96ee35085484297742d3ac4326b1be44ef5bbbfff4f624",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-empty-password-0",
+      "parser": "container.archive",
+      "password": "",
+      "base64": "UEsDBBQAAQgIAAAAAADuWdEKKQAAABoAAAAMAAAAZXZpZGVuY2UudHh0qxthV5viRwmL7oB/RUnqrso2uW/nU+ZyLP6TR5By0VgpA/D3XC5zf8FQSwECFAAUAAEICAAAAAAA7lnRCikAAAAaAAAADAAAAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0UEsFBgAAAAABAAEAOgAAAFMAAAAAAA==",
+      "sha256": "e8cb355a2dc5d79584293b5da37817d7325c0dadbfb112c72d6ae8928a27ca02",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer"
+    }
+  ],
+  "failure_cases": []
+}

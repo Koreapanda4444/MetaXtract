@@ -1,4 +1,5 @@
 #include "zip.hpp"
+#include "protected_crypto.hpp"
 
 #include <array>
 #include <set>
@@ -37,6 +38,15 @@ void extras(Reader& reader, ZipEntry& entry, bool need_size, bool need_compresse
             if (need_offset) { entry.local_offset = next(); }
             if (need_disk && integer(part.read(cursor, 4), 0, 4, true) != 0) {
                 throw Failure{ParseStatus::Unsupported, "Split ZIP packages are not supported", part.base};
+            }
+        } else if (code == 0x9901) {
+            if (entry.aes_version != 0 || length != 7) { throw Failure{ParseStatus::Malformed, "Duplicate or unsupported ZIP AES extra-field size", part.base}; }
+            const auto data = part.read(0, 7);
+            entry.aes_version = static_cast<std::uint16_t>(integer(data, 0, 2, true));
+            entry.aes_strength = data[4]; entry.aes_compression = static_cast<std::uint16_t>(integer(data, 5, 2, true));
+            if (data[2] != 'A' || data[3] != 'E' || (entry.aes_version != 1 && entry.aes_version != 2) ||
+                (entry.aes_strength != 1 && entry.aes_strength != 3)) {
+                throw Failure{ParseStatus::Unsupported, "ZIP AES vendor/version/key size is outside the supported contract", part.base};
             }
         } else if (code == 0x5455 && length >= 1) {
             const auto flags = part.read(0, 1)[0];
@@ -201,11 +211,18 @@ std::vector<ZipEntry> zip_directory(Reader& source) {
             }
             if (!found) { throw Failure{ParseStatus::Malformed, "Local ZIP64 sentinel has no size fields", source.base + entry.local_offset}; }
         }
+        entry.dos_time = static_cast<std::uint16_t>(integer(local, 10, 2, true));
         entry.data_offset = entry.local_offset + 30 + name_size + local_extra;
         source.require(entry.data_offset, entry.compressed_size);
         auto local_metadata = source.window(entry.local_offset + 30 + name_size, local_extra, field.group + ".local_extra");
-        auto local_entry = entry;
+        auto local_entry = entry; local_entry.aes_version = 0; local_entry.aes_strength = 0; local_entry.aes_compression = 0;
         extras(local_metadata, local_entry, false, false, false, false);
+        if (local_entry.aes_version != entry.aes_version || local_entry.aes_strength != entry.aes_strength ||
+            local_entry.aes_compression != entry.aes_compression ||
+            ((entry.aes_version != 0) != (entry.compression == 99)) ||
+            (entry.aes_version != 0 && ((entry.flags & 1U) == 0 || (entry.aes_version == 2 && entry.crc != 0)))) {
+            throw Failure{ParseStatus::Malformed, "ZIP AES local/central metadata or version-specific CRC rule disagrees", source.base + entry.local_offset};
+        }
         if (entry.data_offset > directory_start || entry.compressed_size > directory_start - entry.data_offset) {
             throw Failure{ParseStatus::Malformed, "ZIP payload overlaps its central directory", source.base + entry.data_offset};
         }
@@ -240,19 +257,51 @@ std::vector<ZipEntry> zip_directory(Reader& source) {
 }
 
 std::vector<std::uint8_t> zip_payload(Reader& source, const ZipEntry& entry) {
-    if ((entry.flags & 0x2041U) != 0) { throw Failure{ParseStatus::Unsupported, "Encrypted ZIP metadata is not decoded", source.base + entry.data_offset}; }
+    if ((entry.flags & 0x2040U) != 0) { throw Failure{ParseStatus::Unsupported, "ZIP strong encryption or masked headers are not supported", source.base + entry.data_offset}; }
+    if ((entry.flags & 1U) != 0 && source.context.password().data() == nullptr) {
+        throw Failure{ParseStatus::Unsupported, "ZIP password required for this input", source.base + entry.data_offset};
+    }
     if (!source.context.budget().check_member_size(entry.size) ||
         !source.context.budget().check_expansion(entry.size, entry.compressed_size)) {
         throw Failure{ParseStatus::Internal, "ZIP member expansion exceeds policy", source.base + entry.data_offset};
     }
-    auto compressed = source.read(entry.data_offset, entry.compressed_size);
+    protected_crypto::Secret compressed(source.read(entry.data_offset, entry.compressed_size));
+    auto compression = entry.compression;
+    if ((entry.flags & 1U) != 0) {
+        protected_crypto::begin(source);
+        if (entry.aes_version != 0) {
+            throw Failure{ParseStatus::Unsupported, "ZIP AES encryption is outside this parser version", source.base + entry.data_offset};
+        } else {
+            if (compressed.size() < 12) { throw Failure{ParseStatus::Malformed, "Truncated ZipCrypto encryption header", source.base + entry.data_offset}; }
+            std::array<std::uint32_t, 3> keys{0x12345678U, 0x23456789U, 0x34567890U};
+            const auto crc_byte = [](std::uint32_t value, std::uint8_t byte) {
+                value ^= byte;
+                for (unsigned bit = 0; bit < 8; ++bit) { value = (value >> 1U) ^ ((value & 1U) != 0 ? 0xedb88320U : 0U); }
+                return value;
+            };
+            const auto update = [&](const std::uint8_t byte) {
+                keys[0] = crc_byte(keys[0], byte); keys[1] = (keys[1] + (keys[0] & 0xffU)) * 134775813U + 1;
+                keys[2] = crc_byte(keys[2], static_cast<std::uint8_t>(keys[1] >> 24U));
+            };
+            for (const unsigned char byte : source.context.password()) { update(byte); }
+            for (std::size_t at = 0; at < compressed.size(); ++at) {
+                if ((at & 65535U) == 0) { source.checkpoint(); }
+                const auto temporary = (keys[2] & 0xffffU) | 2U;
+                compressed[at] ^= static_cast<std::uint8_t>((temporary * (temporary ^ 1U)) >> 8U); update(compressed[at]);
+            }
+            volatile std::uint32_t* erase_keys = keys.data(); for (std::size_t i = 0; i < keys.size(); ++i) { erase_keys[i] = 0; }
+            const auto expected = static_cast<std::uint8_t>((entry.flags & 8U) != 0 ? entry.dos_time >> 8U : entry.crc >> 24U);
+            if (compressed[11] != expected) { throw Failure{ParseStatus::Malformed, "ZIP password verification failed or encrypted data is damaged", source.base + entry.data_offset}; }
+            compressed.erase(compressed.begin(), compressed.begin() + 12);
+        }
+    }
     std::vector<std::uint8_t> bytes;
-    if (entry.compression == 0) {
+    if (compression == 0) {
         if (!source.context.budget().consume_decoded(compressed.size())) { throw Failure{ParseStatus::Internal, "ZIP decoded budget exhausted", source.base}; }
         bytes = std::move(compressed);
-    } else if (entry.compression == 8) { bytes = inflate_metadata(source, compressed, -15, entry.size); }
+    } else if (compression == 8) { bytes = inflate_metadata(source, compressed, -15, entry.size); }
     else { throw Failure{ParseStatus::Unsupported, "ZIP compression method is not decoded", source.base + entry.data_offset}; }
-    if (bytes.size() != entry.size || checksum(bytes, source) != entry.crc) {
+    if (bytes.size() != entry.size || (entry.aes_version != 2 && checksum(bytes, source) != entry.crc)) {
         throw Failure{ParseStatus::Malformed, "ZIP decoded length or CRC does not match its directory", source.base + entry.data_offset};
     }
     return bytes;

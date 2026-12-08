@@ -26,6 +26,7 @@ endif()
 
 add_library(metaxtract_extract STATIC
   src/archive.cpp
+  src/protected_crypto.cpp
   src/archive_budget.cpp
   src/budget.cpp
   src/binaries.cpp
