@@ -6,6 +6,7 @@ use std::{
     io::{self, Write},
     path::PathBuf,
     sync::Arc,
+    time::{Duration, Instant},
 };
 pub struct SanitizeRequest {
     pub input: PathBuf,
@@ -38,6 +39,8 @@ pub struct SanitizedCopy {
     pub removed_trailing_bytes: u64,
     pub warnings: Vec<String>,
     pub policy: String,
+    #[serde(default)]
+    pub image_policy: Option<ImagePolicy>,
     pub verification: CopyVerification,
 }
 fn invalid(message: &str) -> io::Error {
@@ -80,6 +83,29 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Result<SanitizedCopy> {
+    let start = Instant::now();
+    let total_ms = request
+        .options
+        .file_wall_time_ms
+        .min(request.options.scan_wall_time_ms.unwrap_or(u64::MAX));
+    let deadline = start
+        .checked_add(Duration::from_millis(total_ms))
+        .ok_or_else(|| invalid("sanitization deadline overflow"))?;
+    let remaining = || -> io::Result<u64> {
+        u64::try_from(
+            deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis(),
+        )
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                "sanitization shared deadline exhausted",
+            )
+        })
+    };
     match std::fs::symlink_metadata(&request.output) {
         Ok(_) => return Err(invalid("sanitized copy destination already exists")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -108,6 +134,8 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
         ));
     }
     let mut completed = None;
+    options.file_wall_time_ms = remaining()?;
+    options.scan_wall_time_ms = Some(options.file_wall_time_ms);
     let summary = scan_local(root.clone(), options.clone(), control.clone(), |event| {
         if let ScanEvent::Completed(file) = event
             && completed.replace(file).is_some()
@@ -138,6 +166,19 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
                 .map(|d| d.message.as_str())
                 .collect::<Vec<_>>()
                 .join("; "),
+        ));
+    }
+    if record
+        .observations
+        .iter()
+        .any(|o| o.provenance.parser.id == "images.sanitize")
+        && (number(record, "image_policy_version")?
+            != u64::from(request.options.sanitize_image_policy_version)
+            || number(record, "image_policy_mask")?
+                != u64::from(request.options.sanitize_image_mask))
+    {
+        return Err(invalid(
+            "image worker response does not match the requested policy",
         ));
     }
     let before = text(record, "rendering_before_sha256")?;
@@ -191,6 +232,8 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
     let mut inspect_options = options.clone();
     inspect_options.sanitize_copy = false;
     inspect_options.recursive.max_nodes = request.options.recursive.max_nodes;
+    inspect_options.file_wall_time_ms = remaining()?;
+    inspect_options.scan_wall_time_ms = Some(inspect_options.file_wall_time_ms);
     let source_record = inspect_copy(root.clone(), inspect_options.clone(), control.clone())?;
     if source_record
         .hashes
@@ -202,6 +245,8 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
         ));
     }
     let candidate_root = ScanRoot::open(candidate.path(), SymlinkPolicy::Skip)?;
+    inspect_options.file_wall_time_ms = remaining()?;
+    inspect_options.scan_wall_time_ms = Some(inspect_options.file_wall_time_ms);
     let candidate_file = inspect_copy(candidate_root, inspect_options, control.clone())?;
     let candidate_hash = candidate_file
         .hashes
@@ -228,7 +273,10 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
             "original source identity changed before output publication",
         ));
     }
-    let verified = hash_evidence(&mut reopened, &options.hash, || control.checkpoint())?;
+    let verified = hash_evidence(&mut reopened, &options.hash, || {
+        remaining()?;
+        control.checkpoint()
+    })?;
     if !verified.stable || verified.digests != hashes.digests {
         return Err(invalid(
             "original source bytes changed before output publication",
@@ -256,6 +304,10 @@ pub fn create_copy(request: &SanitizeRequest, control: ScanControl) -> io::Resul
         removed_trailing_bytes: number(record, "removed_trailing_bytes")?,
         warnings,
         policy: text(record, "policy")?,
+        image_policy: observed(record, "image_policy_version").map(|_| ImagePolicy {
+            version: request.options.sanitize_image_policy_version,
+            mask: request.options.sanitize_image_mask,
+        }),
         verification,
     };
     let candidate_stamp = FileStamp::read(candidate.as_file())?;
@@ -375,7 +427,11 @@ fn compare_metadata(
         .filter(|(key, values)| new.get(*key) != Some(*values))
         .map(|(key, _)| key.clone())
         .collect();
-    let retained: Vec<_> = new.keys().cloned().collect();
+    let retained: Vec<_> = new
+        .iter()
+        .filter(|(key, values)| old.get(*key) == Some(*values))
+        .map(|(key, _)| key.clone())
+        .collect();
     let added: Vec<_> = new
         .iter()
         .filter(|(key, values)| old.get(*key) != Some(*values))
@@ -391,4 +447,118 @@ fn compare_metadata(
         field_lists_truncated: truncated,
         scope: "Independent normal-parser re-extraction before publication; lists describe observed facts only. Retained properties, profiles, body content and unrecognized metadata may disclose information.".into(),
     })
+}
+
+/// Image policy is independent of document property selection and is persisted in batch options.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ImagePolicy {
+    pub version: u32,
+    pub mask: u32,
+}
+impl Default for ImagePolicy {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            mask: 8,
+        }
+    }
+}
+impl ImagePolicy {
+    pub fn validate(self) -> io::Result<()> {
+        if self.version != 1 || !(1..=8).contains(&self.mask) {
+            return Err(invalid("unsupported image policy version or groups"));
+        }
+        Ok(())
+    }
+    pub fn apply(self, options: &mut ScanOptions) -> io::Result<()> {
+        self.validate()?;
+        options.sanitize_image_policy_version = self.version;
+        options.sanitize_image_mask = self.mask;
+        Ok(())
+    }
+}
+pub fn image_policy(selection: &str) -> io::Result<ImagePolicy> {
+    let mut mask = 0;
+    for name in selection.split(',') {
+        let bit = match name {
+            "location" => 1,
+            "identity" => 2,
+            "dates" => 4,
+            "all" => 8,
+            _ => return Err(invalid("unknown image metadata group")),
+        };
+        if mask & bit != 0 {
+            return Err(invalid("duplicate image metadata group"));
+        }
+        mask |= bit;
+    }
+    let policy = ImagePolicy { version: 1, mask };
+    policy.validate()?;
+    Ok(policy)
+}
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SanitizationPreview {
+    pub original_sha256: String,
+    pub output_bytes: u64,
+    pub policy: String,
+    pub image_policy: Option<ImagePolicy>,
+    pub verification: CopyVerification,
+    pub warnings: Vec<String>,
+}
+/// Runs the actual isolated transform and normal-parser verification in a private temporary
+/// directory. Nothing is published at the requested output path during this review.
+pub fn preview_copy(
+    request: &SanitizeRequest,
+    control: ScanControl,
+) -> io::Result<SanitizationPreview> {
+    let temporary = tempfile::tempdir()?;
+    let extension = request
+        .input
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("bin");
+    let mut preview = SanitizeRequest::new(
+        request.input.clone(),
+        temporary.path().join(format!("preview.{extension}")),
+    );
+    preview.options = request.options.clone();
+    preview.allow_signature_invalidation = true;
+    let receipt = create_copy(&preview, control)?;
+    Ok(SanitizationPreview {
+        original_sha256: receipt.original_sha256,
+        output_bytes: receipt.output_bytes,
+        policy: receipt.policy,
+        image_policy: receipt.image_policy,
+        verification: receipt.verification,
+        warnings: receipt.warnings,
+    })
+}
+#[cfg(test)]
+mod image_policy_tests {
+    use super::*;
+    #[test]
+    fn independent_image_groups_reject_mixed_all_and_keep_document_defaults() {
+        let mut options = ScanOptions::default();
+        image_policy("location,dates")
+            .unwrap()
+            .apply(&mut options)
+            .unwrap();
+        assert_eq!(options.sanitize_image_mask, 5);
+        assert_eq!(options.sanitize_property_mask, 63);
+        for invalid in ["", "all,location", "location,location", "author"] {
+            assert!(image_policy(invalid).is_err());
+        }
+    }
+    #[test]
+    fn old_scan_options_keep_full_image_policy() {
+        let mut json = serde_json::to_value(ScanOptions::default()).unwrap();
+        json.as_object_mut().unwrap().remove("sanitize_image_mask");
+        json.as_object_mut()
+            .unwrap()
+            .remove("sanitize_image_policy_version");
+        let options: ScanOptions = serde_json::from_value(json).unwrap();
+        assert_eq!(options.sanitize_image_mask, 8);
+        assert_eq!(options.sanitize_image_policy_version, 1);
+        assert_eq!(options.sanitize_property_mask, 63);
+    }
 }

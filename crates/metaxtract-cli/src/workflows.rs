@@ -157,10 +157,20 @@ pub fn run(args: &Args) -> io::Result<Value> {
             if let Some(selection) = args.flag("remove") {
                 request.options.sanitize_property_mask = app::sanitize::property_mask(&selection)?;
             }
-            value(app::sanitize::create_copy(
-                &request,
-                app::core::scan::ScanControl::new(),
-            )?)
+            if let Some(selection) = args.flag("image-remove") {
+                app::sanitize::image_policy(&selection)?.apply(&mut request.options)?;
+            }
+            if args.flag("preview").as_deref() == Some("true") {
+                value(app::sanitize::preview_copy(
+                    &request,
+                    app::core::scan::ScanControl::new(),
+                )?)
+            } else {
+                value(app::sanitize::create_copy(
+                    &request,
+                    app::core::scan::ScanControl::new(),
+                )?)
+            }
         }
         "doctor" | "diagnostics" => {
             let case = args

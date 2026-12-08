@@ -52,7 +52,16 @@ impl Args {
                 2,
                 &["case", "interval-ms", "polls", "include-hidden", "progress"],
             ),
-            "sanitize" => (3, 3, &["allow-signature-invalidation", "remove"]),
+            "sanitize" => (
+                3,
+                3,
+                &[
+                    "allow-signature-invalidation",
+                    "remove",
+                    "image-remove",
+                    "preview",
+                ],
+            ),
             "sanitize-batch" => match self.word(1)?.as_str() {
                 "create" => (
                     4,
@@ -67,6 +76,7 @@ impl Args {
                         "suffix",
                         "collision",
                         "remove",
+                        "image-remove",
                         "allow-signature-invalidation",
                     ],
                 ),
@@ -295,6 +305,7 @@ impl Args {
                     "decode-previews",
                 ]
                 .contains(&s)
+                    || (s == "preview" && out.words.first().is_some_and(|word| word == "sanitize"))
                 {
                     (s.into(), "true".into())
                 } else {

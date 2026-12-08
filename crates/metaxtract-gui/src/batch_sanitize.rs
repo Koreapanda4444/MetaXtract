@@ -34,6 +34,7 @@ pub struct BatchSanitizeUi {
     pub suffix: String,
     pub collision: CollisionPolicy,
     pub allow_signature_invalidation: bool,
+    pub image_mask: u32,
     pub sources: Vec<BatchSource>,
     pub manifest: Option<BatchManifest>,
     pub last_event: Option<BatchEvent>,
@@ -54,6 +55,7 @@ impl Default for BatchSanitizeUi {
             suffix: "-sanitized".into(),
             collision: CollisionPolicy::Number,
             allow_signature_invalidation: false,
+            image_mask: 8,
             sources: Vec::new(),
             manifest: None,
             last_event: None,
@@ -147,6 +149,7 @@ impl BatchSanitizeUi {
         request.suffix = self.suffix.clone();
         request.collision = self.collision;
         request.allow_signature_invalidation = self.allow_signature_invalidation;
+        request.options.sanitize_image_mask = self.image_mask;
         Some(BatchAction::Create(Box::new(request)))
     }
     pub(crate) fn run_action(&mut self, retry_failed: bool) -> Option<BatchAction> {
@@ -228,6 +231,7 @@ impl BatchSanitizeUi {
                 ui.selectable_value(&mut self.collision, CollisionPolicy::Number, crate::textf!("Add a number", "번호 추가"));
                 ui.selectable_value(&mut self.collision, CollisionPolicy::Skip, crate::textf!("Skip", "건너뛰기"));
             });
+            image_policy_form(ui, &mut self.image_mask);
             ui.checkbox(&mut self.allow_signature_invalidation, crate::textf!("I explicitly allow embedded signatures to become invalid in the new copies", "새 사본의 내장 서명이 무효화되는 것을 명시적으로 허용합니다"));
             ui.weak(crate::textf!("Job state and receipts contain source paths and hashes. Store them with sensitive case data.", "작업 상태와 영수증에는 원본 경로와 해시가 포함됩니다. 민감한 사건 자료와 함께 보관하세요."));
             ui.horizontal_wrapped(|ui| {
@@ -321,4 +325,40 @@ impl Drop for BatchSanitizeUi {
             control.cancel();
         }
     }
+}
+
+pub(crate) fn image_policy_form(ui: &mut egui::Ui, mask: &mut u32) {
+    ui.label(crate::textf!(
+        "Image metadata to remove",
+        "제거할 이미지 메타데이터"
+    ));
+    let mut all = *mask == 8;
+    if ui
+        .checkbox(
+            &mut all,
+            crate::textf!("All non-rendering metadata", "렌더링 외 메타데이터 전체"),
+        )
+        .changed()
+    {
+        *mask = if all { 8 } else { 1 };
+    }
+    if !all {
+        ui.horizontal_wrapped(|ui| {
+            for (label, bit) in [
+                (crate::textf!("Location", "위치"), 1),
+                (crate::textf!("Identity", "식별 정보"), 2),
+                (crate::textf!("Dates", "날짜"), 4),
+            ] {
+                let mut selected = *mask & bit != 0;
+                if ui.checkbox(&mut selected, label).changed() {
+                    if selected {
+                        *mask |= bit;
+                    } else {
+                        *mask &= !bit;
+                    }
+                }
+            }
+        });
+    }
+    ui.weak(crate::textf!("Selective copies preserve unselected fields. Unknown metadata is listed outside the verified removal scope.", "선택 정제는 비선택 필드를 보존합니다. 미해석 메타데이터는 제거 검증 범위 밖으로 표시합니다."));
 }

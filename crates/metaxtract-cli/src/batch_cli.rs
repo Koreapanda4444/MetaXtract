@@ -68,6 +68,9 @@ pub fn run(args: &Args) -> io::Result<Value> {
             if let Some(groups) = args.flag("remove") {
                 request.options.sanitize_property_mask = app::sanitize::property_mask(&groups)?;
             }
+            if let Some(groups) = args.flag("image-remove") {
+                app::sanitize::image_policy(&groups)?.apply(&mut request.options)?;
+            }
             batch::BatchJob::create(request)?
         }
         "run" | "resume" | "status" => {

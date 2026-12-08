@@ -66,6 +66,7 @@ pub struct WorkflowsUi {
     signing: bool,
     allow_signature_invalidation: bool,
     property_mask: u32,
+    image_mask: u32,
     trusted: bool,
     name: String,
     password: app::Zeroizing<String>,
@@ -98,6 +99,7 @@ impl Default for WorkflowsUi {
             signing: false,
             allow_signature_invalidation: false,
             property_mask: 63,
+            image_mask: 8,
             trusted: true,
             name: "analyst".into(),
             password: app::Zeroizing::new(String::new()),
@@ -313,7 +315,7 @@ impl Desktop {
         }
         match action {
             18 => {
-                ui.label("Remove document properties (images require all groups):");
+                ui.label(crate::textf!("Document properties to remove", "제거할 문서 속성"));
                 ui.horizontal_wrapped(|ui| {
                     for (name, bit) in [
                         ("Author", 1),
@@ -333,8 +335,24 @@ impl Desktop {
                         }
                     }
                 });
+                crate::batch_sanitize::image_policy_form(ui, &mut self.workflows.image_mask);
                 self.workflow_path_row(ui, Field::Input, crate::i18n::tr("Input"));
                 self.workflow_path_row(ui, Field::Output, crate::i18n::tr("Output"));
+                if ui.add_enabled(!self.busy, egui::Button::new(crate::textf!("Preview exact metadata changes", "메타데이터 변경 미리보기"))).clicked() {
+                    match self.workflows.paths[Field::Input.index()].path() {
+                        Ok(input) => {
+                            let image_mask = self.workflows.image_mask;
+                            let property_mask = self.workflows.property_mask;
+                            self.task(ui.ctx(), &crate::textf!("Verifying proposed copy", "예정 사본 검증"), move || {
+                                let mut request = app::sanitize::SanitizeRequest::new(input, PathBuf::new());
+                                request.options.sanitize_image_mask = image_mask;
+                                request.options.sanitize_property_mask = property_mask;
+                                app::sanitize::preview_copy(&request, app::core::scan::ScanControl::new())
+                            }, |state, preview| { state.workflows.result = serde_json::to_value(preview).ok(); });
+                        }
+                        Err(error) => self.report_error(error),
+                    }
+                }
                 ui.label("Create a new copy. Image pixels, orientation and color profiles remain. Visible content may contain personal information.");
                 ui.checkbox(
                     &mut self.workflows.allow_signature_invalidation,
@@ -781,6 +799,7 @@ impl Desktop {
         let trusted = self.workflows.trusted;
         let allow_signature_invalidation = self.workflows.allow_signature_invalidation;
         let property_mask = self.workflows.property_mask;
+        let image_mask = self.workflows.image_mask;
         let after = self.workflows.after;
         let password = std::mem::take(&mut self.workflows.password);
         let report_content = self.workflows.report_content;
@@ -809,7 +828,7 @@ impl Desktop {
             let identity=||w::identity(path(Field::Key)?,&name,&password);
             let public=||if trusted {w::read_text(path(Field::Public)?,16384).map(Some)}else{Ok(None)};
             match action {
-                18=>{let mut request=app::sanitize::SanitizeRequest::new(path(Field::Input)?.clone(),path(Field::Output)?.clone());request.allow_signature_invalidation=allow_signature_invalidation;request.options.sanitize_property_mask=property_mask;value(app::sanitize::create_copy(&request,app::core::scan::ScanControl::new())?)},
+                18=>{let mut request=app::sanitize::SanitizeRequest::new(path(Field::Input)?.clone(),path(Field::Output)?.clone());request.allow_signature_invalidation=allow_signature_invalidation;request.options.sanitize_property_mask=property_mask;request.options.sanitize_image_mask=image_mask;value(app::sanitize::create_copy(&request,app::core::scan::ScanControl::new())?)},
                 0=> {
                     if let Some(columns)=csv_columns {
                         let mut request=app::csv_export::CsvExportRequest::new(case()?,query.as_ref().expect("prepared query").clone(),columns)?;

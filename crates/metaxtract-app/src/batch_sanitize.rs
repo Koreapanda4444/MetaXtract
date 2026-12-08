@@ -421,6 +421,11 @@ impl BatchJob {
         {
             return Err(invalid("select supported property groups"));
         }
+        sanitize::ImagePolicy {
+            version: request.options.sanitize_image_policy_version,
+            mask: request.options.sanitize_image_mask,
+        }
+        .validate()?;
         let output = absolute(&request.output_directory)?;
         if exists(&output)? && fs::symlink_metadata(&output)?.is_symlink() {
             return Err(invalid("output directory must not be a symbolic link"));
@@ -623,6 +628,14 @@ impl BatchJob {
     }
     fn validate(&self) -> io::Result<()> {
         let m = &self.manifest;
+        sanitize::ImagePolicy {
+            version: m.options.sanitize_image_policy_version,
+            mask: m.options.sanitize_image_mask,
+        }
+        .validate()?;
+        if !(1..=63).contains(&m.options.sanitize_property_mask) {
+            return Err(invalid("unsupported persisted document property policy"));
+        }
         if m.schema != 1
             || !valid_digest(&m.job_id)
             || m.items.is_empty()
@@ -958,6 +971,7 @@ mod tests {
                 removed_trailing_bytes: 0,
                 warnings: vec![],
                 policy: "test state persistence only".into(),
+                image_policy: None,
                 verification: sanitize::CopyVerification {
                     before_observations: 1,
                     after_observations: 0,
@@ -973,6 +987,29 @@ mod tests {
         job.manifest.items[0].receipt_sha256 = Some(digest(&bytes));
         job.manifest.items[0].state = ItemState::Succeeded;
         job.persist("file_finished", Some(0)).unwrap();
+    }
+    #[test]
+    fn persisted_image_policy_is_validated_and_legacy_defaults_are_preserved() {
+        let (_temporary, mut job) = setup();
+        job.manifest.options.sanitize_image_mask = 0;
+        assert!(job.validate().is_err());
+        job.manifest.options.sanitize_image_mask = 8;
+        job.manifest.options.sanitize_image_policy_version = 99;
+        assert!(job.validate().is_err());
+        job.manifest.options.sanitize_image_policy_version = 1;
+        let mut saved = serde_json::to_value(&job.manifest).unwrap();
+        saved["options"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sanitize_image_mask");
+        saved["options"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sanitize_image_policy_version");
+        let legacy: BatchManifest = serde_json::from_value(saved).unwrap();
+        assert_eq!(legacy.options.sanitize_image_mask, 8);
+        assert_eq!(legacy.options.sanitize_image_policy_version, 1);
+        assert_eq!(legacy.options.sanitize_property_mask, 63);
     }
     #[test]
     fn collision_numbering_duplicates_and_existing_files_are_preserved() {
