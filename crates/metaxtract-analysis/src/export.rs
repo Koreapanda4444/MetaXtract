@@ -1,3 +1,6 @@
+mod csv;
+pub use csv::*;
+
 use crate::{
     AnalysisLimits, LimitedWriter, hex, invalid,
     redaction::{self, RedactionProfile},
