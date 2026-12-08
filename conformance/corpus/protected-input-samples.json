@@ -18,6 +18,50 @@
       "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
     },
     {
+      "name": "zip-ae1-128-stored",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAADuWdEKLgAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAEAQUUBAAAAAQIDBAUGB+HQcsSQ8q5IoLqiYgsR1r3p/vZ7hXZnYbPqV+Y/lMG7/WCA+i+OUEsBAhQAFAABCGMAAAAAAO5Z0QouAAAAGgAAAAwACwAAAAAAAAAAAAAAAAAAAGV2aWRlbmNlLnR4dAGZBwABAEFFAQAAUEsFBgAAAAABAAEARQAAAGMAAAAAAA==",
+      "sha256": "9c3558709305be29228dc7743186d6acfa2e3aab6176fbd96a128ff524955e79",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-ae1-256-stored",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAADuWdEKNgAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAEAQUUDAAAAAQIDBAUGBwgJCgsMDQ4Pf9NVMvPmR2o1IMlgChxx2B2BSmAi6E6/kMnwT9H9rkAzUN1wkpxQSwECFAAUAAEIYwAAAAAA7lnRCjYAAAAaAAAADAALAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0AZkHAAEAQUUDAABQSwUGAAAAAAEAAQBFAAAAawAAAAAA",
+      "sha256": "330f1a3236b16783c914ed5f68ea2bf715c67330499733abb3a33264eaade2e2",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-ae2-128-stored",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAAAAAAAALgAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAIAQUUBAAAAAQIDBAUGB+HQcsSQ8q5IoLqiYgsR1r3p/vZ7hXZnYbPqV+Y/lMG7/WCA+i+OUEsBAhQAFAABCGMAAAAAAAAAAAAuAAAAGgAAAAwACwAAAAAAAAAAAAAAAAAAAGV2aWRlbmNlLnR4dAGZBwACAEFFAQAAUEsFBgAAAAABAAEARQAAAGMAAAAAAA==",
+      "sha256": "ea18c1e765c61d38ddc742628f34167ab0f985a3e2b7b5954c3222e5f16fa061",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-ae2-256-stored",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAAAAAAAANgAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAIAQUUDAAAAAQIDBAUGBwgJCgsMDQ4Pf9NVMvPmR2o1IMlgChxx2B2BSmAi6E6/kMnwT9H9rkAzUN1wkpxQSwECFAAUAAEIYwAAAAAAAAAAADYAAAAaAAAADAALAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0AZkHAAIAQUUDAABQSwUGAAAAAAEAAQBFAAAAawAAAAAA",
+      "sha256": "e1a92dca955e7ebb4f53d679428210a0c64b0fc13d3f65c83ee5e1a52a623743",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
       "name": "zip-zipcrypto-deflate",
       "parser": "container.archive",
       "password": "Password1234_",
@@ -29,11 +73,77 @@
       "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
     },
     {
+      "name": "zip-ae1-128-deflate",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAADuWdEKMQAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAEAQUUBCAAAAQIDBAUGB+HQKZ41qYJm+paLE5gFMJqxmJshiIEkGYOcUYkLHBTwMNwhD8RasDGLUEsBAhQAFAABCGMAAAAAAO5Z0QoxAAAAGgAAAAwACwAAAAAAAAAAAAAAAAAAAGV2aWRlbmNlLnR4dAGZBwABAEFFAQgAUEsFBgAAAAABAAEARQAAAGYAAAAAAA==",
+      "sha256": "5100e5d2dc7411b906d8d6e1dfc6f2e5ed65597b435bd24e47fe247ff0f9f563",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-ae1-256-deflate",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAADuWdEKOQAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAEAQUUDCAAAAQIDBAUGBwgJCgsMDQ4Pf9MOaFa9a0RvDOARmQiX/0XnJzovHw3HoL/2II1+hO7w+J8B8vXXiiVQSwECFAAUAAEIYwAAAAAA7lnRCjkAAAAaAAAADAALAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0AZkHAAEAQUUDCABQSwUGAAAAAAEAAQBFAAAAbgAAAAAA",
+      "sha256": "5aa70638c942d4a285164ad0b0e3d3818c67bca47607cc36ba273330cdd91b4b",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-ae2-128-deflate",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAAAAAAAAMQAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAIAQUUBCAAAAQIDBAUGB+HQKZ41qYJm+paLE5gFMJqxmJshiIEkGYOcUYkLHBTwMNwhD8RasDGLUEsBAhQAFAABCGMAAAAAAAAAAAAxAAAAGgAAAAwACwAAAAAAAAAAAAAAAAAAAGV2aWRlbmNlLnR4dAGZBwACAEFFAQgAUEsFBgAAAAABAAEARQAAAGYAAAAAAA==",
+      "sha256": "0867a35504719e8a21fe794ed9a9e0cd41b7d82b748d6095f3c1b6cfe0c05e65",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
+      "name": "zip-ae2-256-deflate",
+      "parser": "container.archive",
+      "password": "Password1234_",
+      "base64": "UEsDBBQAAQhjAAAAAAAAAAAAOQAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAIAQUUDCAAAAQIDBAUGBwgJCgsMDQ4Pf9MOaFa9a0RvDOARmQiX/0XnJzovHw3HoL/2II1+hO7w+J8B8vXXiiVQSwECFAAUAAEIYwAAAAAAAAAAADkAAAAaAAAADAALAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0AZkHAAIAQUUDCABQSwUGAAAAAAEAAQBFAAAAbgAAAAAA",
+      "sha256": "cee59533f72a9da9ee047227e0a5adc9105cc7dcd21bc90bf8b8a66ad3b38b80",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer; hashlib and cryptography verification-only"
+    },
+    {
       "name": "zip-empty-password-0",
       "parser": "container.archive",
       "password": "",
       "base64": "UEsDBBQAAQgIAAAAAADuWdEKKQAAABoAAAAMAAAAZXZpZGVuY2UudHh0qxthV5viRwmL7oB/RUnqrso2uW/nU+ZyLP6TR5By0VgpA/D3XC5zf8FQSwECFAAUAAEICAAAAAAA7lnRCikAAAAaAAAADAAAAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0UEsFBgAAAAABAAEAOgAAAFMAAAAAAA==",
       "sha256": "e8cb355a2dc5d79584293b5da37817d7325c0dadbfb112c72d6ae8928a27ca02",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer"
+    },
+    {
+      "name": "zip-empty-password-1",
+      "parser": "container.archive",
+      "password": "",
+      "base64": "UEsDBBQAAQhjAAAAAADuWdEKOQAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAEAQUUDCAAAAQIDBAUGBwgJCgsMDQ4PO8kd+bxGtIfvCeVwNGf1ugsnUCTPF32Nwc+bAAIAADunja1AeKwxkVtQSwECFAAUAAEIYwAAAAAA7lnRCjkAAAAaAAAADAALAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0AZkHAAEAQUUDCABQSwUGAAAAAAEAAQBFAAAAbgAAAAAA",
+      "sha256": "4f0df705b99b3e7d9e011cb215849c304ee3e91299057c517ac6d34d467e8ed1",
+      "payload_key": "member_payload",
+      "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
+      "payload_size": 26,
+      "provenance": "independent synthetic ZIP serializer"
+    },
+    {
+      "name": "zip-empty-password-2",
+      "parser": "container.archive",
+      "password": "",
+      "base64": "UEsDBBQAAQhjAAAAAAAAAAAAOQAAABoAAAAMAAsAZXZpZGVuY2UudHh0AZkHAAIAQUUDCAAAAQIDBAUGBwgJCgsMDQ4PO8kd+bxGtIfvCeVwNGf1ugsnUCTPF32Nwc+bAAIAADunja1AeKwxkVtQSwECFAAUAAEIYwAAAAAAAAAAADkAAAAaAAAADAALAAAAAAAAAAAAAAAAAAAAZXZpZGVuY2UudHh0AZkHAAIAQUUDCABQSwUGAAAAAAEAAQBFAAAAbgAAAAAA",
+      "sha256": "321e9c4890259bd8c33d9bbc1b2e3289d4e63353f3f1c7163451b7c7ec0a228e",
       "payload_key": "member_payload",
       "payload_sha256": "189ea9be1335b9e7d3da6adc729e96ed31c510cf5c525c1bbd0f5f47a65d1127",
       "payload_size": 26,

@@ -270,7 +270,19 @@ std::vector<std::uint8_t> zip_payload(Reader& source, const ZipEntry& entry) {
     if ((entry.flags & 1U) != 0) {
         protected_crypto::begin(source);
         if (entry.aes_version != 0) {
-            throw Failure{ParseStatus::Unsupported, "ZIP AES encryption is outside this parser version", source.base + entry.data_offset};
+            const std::size_t key_size = entry.aes_strength == 1 ? 16 : 32, salt_size = key_size / 2;
+            if (compressed.size() < salt_size + 12) { throw Failure{ParseStatus::Malformed, "Truncated ZIP AES salt/verifier/authentication data", source.base + entry.data_offset}; }
+            auto material = protected_crypto::pbkdf2_sha1(source, source.context.password(), std::span(compressed).first(salt_size), 1000, key_size * 2 + 2);
+            if (!protected_crypto::equal(std::span(material).last(2), std::span(compressed).subspan(salt_size, 2))) {
+                throw Failure{ParseStatus::Malformed, "ZIP password verification failed or encrypted data is damaged", source.base + entry.data_offset};
+            }
+            const auto ciphertext = std::span(compressed).subspan(salt_size + 2, compressed.size() - salt_size - 12);
+            const auto authentication = protected_crypto::hmac(source, protected_crypto::Hash::Sha1, std::span(material).subspan(key_size, key_size), ciphertext);
+            if (!protected_crypto::equal(std::span(authentication).first(10), std::span(compressed).last(10))) {
+                throw Failure{ParseStatus::Malformed, "ZIP AES authentication failed; no member payload published", source.base + entry.data_offset};
+            }
+            auto plaintext = protected_crypto::winzip_ctr(source, std::span(material).first(key_size), ciphertext);
+            compressed.assign(plaintext.begin(), plaintext.end()); compression = entry.aes_compression;
         } else {
             if (compressed.size() < 12) { throw Failure{ParseStatus::Malformed, "Truncated ZipCrypto encryption header", source.base + entry.data_offset}; }
             std::array<std::uint32_t, 3> keys{0x12345678U, 0x23456789U, 0x34567890U};
