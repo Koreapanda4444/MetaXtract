@@ -14,7 +14,36 @@
   "publication": {
     "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
     "run_id": 47982287774,
-    "conclusion": null
+    "conclusion": null,
+    "linux": {
+      "job_id": 147194266543,
+      "conclusion": "success",
+      "rust_tests": 173,
+      "rust_result_groups": 30,
+      "native_ctest": 1,
+      "debug_contracts": 976,
+      "release_contracts": 976,
+      "scoped_log": {
+        "records": 10050,
+        "elapsed_ms": 196651,
+        "peak_rss_bytes": 66224128
+      },
+      "actual_file_log": {
+        "steps": 19,
+        "permission_executed": true,
+        "wall_seconds": 30.01924245700002
+      },
+      "scoped_artifact": {
+        "id": 16133933447,
+        "sha256": "e174102d64775ecbe933987a07ed28d98357e11abd30133f5c35f1cc8166936c",
+        "body_read": false
+      },
+      "actual_file_artifact": {
+        "id": 16133248129,
+        "sha256": "bac9ce78bcfd3a60d2490557a9401f966f5b889cd154fe27c280f3049fdfc2e2",
+        "body_read": false
+      }
+    }
   },
   "last_verified_local": {
     "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",

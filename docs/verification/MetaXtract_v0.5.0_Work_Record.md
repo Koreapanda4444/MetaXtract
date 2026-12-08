@@ -13,6 +13,17 @@
 - 수정 중 제품 파일: 없음. 다음 작업: 게시 CI 전체 성공 → 자동 Publish desktop release 실행 → 태그/main/CI/패키지/대응 소스 SHA와 버전·다운로드 체크섬 확인 → 이 기록 완료 갱신.
 - 로컬 마지막 확인은 준비 SHA에서 clean. 실행 환경 오프라인 이후 게시 커밋은 GitHub Git API로 검증·조건부 fast-forward했다. 로컬은 재연결 후 최신 원격과 작업 상태부터 다시 확인해야 한다. reset/clean/force push 금지.
 
+## 게시 CI 중간 확인
+
+게시 SHA `0daae318ceec402a76721c3037ba4eecaa48e41d`의 [Linux job147194266543](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47982287774/job/147194266543)은 전체 성공했다. 실제 완료 로그에서 Rust173/0(30그룹), native CTest1/1, debug/release 각각976계약 통과를 확인했다.
+
+- 새 scoped 측정 로그: records=10050, elapsed_ms=196651, peak_rss_bytes=66224128(약63.2MiB).
+- 새 actual10022파일 검증 로그:19단계,permission_executed=true,30.019초.
+- 새 scoped artifact16133933447:2310bytes,ZIP SHA256 `e174102d64775ecbe933987a07ed28d98357e11abd30133f5c35f1cc8166936c`.
+- 새 actual-file artifact16133248129:3022bytes,ZIP SHA256 `bac9ce78bcfd3a60d2490557a9401f966f5b889cd154fe27c280f3049fdfc2e2`.
+- 새 수치는 완료 로그와 GitHub artifact 메타데이터에서 확인했다. 실행 환경 오프라인으로 새 ZIP 본문은 직접 디코드하지 않았으며, 아래 상세 clean/input-digest/작업별 수치는 직접 읽은 준비 SHA 결과로 구분한다.
+- 게시 CI의 나머지 OS·sanitizer·설치 검증은 아직 진행 중이다. 정식 릴리즈 완료로 표시하지 않는다.
+
 ## 구현 범위
 
 | 영역 | 구현 |
@@ -36,7 +47,7 @@
 | macOS native147161247771 | Rust173/0(30그룹), debug/release각976계약, CTest1/1, 패키지 빌드 성공 |
 | Windows native147161247819 | Rust167/0(30그룹), debug/release각976계약, CTest1/1, 패키지 빌드 성공; 나머지6개는 cfg(unix) symlink/SIGINT 검사 |
 | Sanitizer147161247817 | ASan/UBSan native1/1, FFI976, selective7/7, protected8/8, leak/halt 설정, sanitizer 오류 없음 |
-| Linux 설치147190932326 | v0.4.1→0.5.0 데이터/프리셋/대기배치 보존·재개, GUI CSV 미리보기/프리셋 재열기/공통 출력 일치, AppImage 실행·DEB 설치/업그레이드/삭제 성공 |
+| Linux 설치147190932326 | v0.4.1→0.5.0 데이터/프리셋/대기배치 보존·재개, GUI CSV 미리보기/프리셋 재열기/공통 출력 일치, AppImage 추출 후 실행·DEB 설치/업그레이드/삭제 성공 |
 | macOS 설치147190932225 | 이전 portable.app→현재.app 상태 보존 업그레이드 및 현재 DMG mount/copy/run/remove 성공. ad-hoc 서명, 공증되지 않음 |
 | Windows 설치147190932245 | 이전0.4.1 NSIS 설치 프로그램을 사용한 실제 교차 버전 설치/업그레이드/삭제와 사용자 데이터 보존 성공. unsigned, embedded EXE resources 확인 |
 
