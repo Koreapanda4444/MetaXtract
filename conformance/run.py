@@ -716,6 +716,11 @@ def _compare_application_parity(release: bool, executable: Path | None = None) -
             completed += 1
             from advanced import regression
             completed += regression(invoke, root)
+            from vendor_workflows import replay_command as vendor_regression
+            vendor_checks = vendor_regression(command)
+            if vendor_checks["case_count"] != 20:
+                raise ValueError("vendor product workflow coverage differs")
+            completed += vendor_checks["case_count"]
             from batch_sanitize import regression as batch_regression
             completed += batch_regression(invoke, root)
             c2pa_sources = root / "content-credentials"

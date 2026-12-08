@@ -130,14 +130,17 @@ def fixture(name: str, data: bytes, fields: dict[str, list[str | int]], parser: 
 
 
 def generated() -> list[dict]:
-    u = lambda s: s.encode("utf-16le")
+    def u(value):
+        return value.encode("utf-16le")
     props = [(0x001A001F, u("IPM.Note")), (0x0037001F, u("한글 subject")), (0x1035001F, u("<same@example.invalid>")),
              (0x0C1F001F, u("sender@example.invalid")), (0x1000001F, u("Body")), (0x00390040, 134096688000000000), (0x3FFD0003, 1252)]
     base = msg(props)
     cases = [fixture("msg-unicode-claims-and-filetime", compound(base), {"message_class": ["IPM.Note"], "header.subject": ["한글 subject"], "body_text": ["Body"], "submitted_filetime": [134096688000000000], "object_kind": ["mail_message"], "msg_message_count": [1]})]
-    damaged = dict(base); damaged.pop("__substg1.0_0037001F")
+    damaged = dict(base)
+    damaged.pop("__substg1.0_0037001F")
     cases.append(fixture("msg-missing-variable-stream", compound(damaged), {"body_text": ["Body"], "msg_message_count": [1]}, status="MalformedData"))
-    damaged = dict(base); damaged["__substg1.0_0037001F"] += b"x"
+    damaged = dict(base)
+    damaged["__substg1.0_0037001F"] += b"x"
     cases.append(fixture("msg-declared-length-mismatch", compound(damaged), {"body_text": ["Body"]}, status="MalformedData"))
     cases.append(fixture("msg-nonmail-object", compound(msg([(0x001A001F, u("IPM.Contact")), (0x0037001F, u("A contact"))])), {"message_class": ["IPM.Contact"], "object_kind": ["unsupported_msg_object"]}, status="UnsupportedParser"))
     cases.append(fixture("msg-string8-explicit-codepage", compound(msg([(0x001A001E, b"IPM.Note"), (0x0037001E, "Résumé".encode("cp1252")), (0x3FFD0003, 1252)])), {"header.subject": ["Résumé"], "object_kind": ["mail_message"]}))

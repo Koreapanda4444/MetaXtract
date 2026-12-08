@@ -222,7 +222,12 @@ fn camera_vendor(o: &MetadataObservation) -> Option<&str> {
 
 fn vendor_candidate(o: &MetadataObservation, name: &str) -> Option<(String, NormalizedValue)> {
     let vendor = camera_vendor(o)?;
-    if name.starts_with("tag_") {
+    if name.is_empty()
+        || name.starts_with("tag_")
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
         return None;
     }
     let value = match raw(o) {
@@ -446,7 +451,12 @@ pub fn normalize(record: &ExtractionRecord, limits: AnalysisLimits) -> io::Resul
                         "header.from" | "sender_smtp_address" => Some("email.sender"),
                         "header.to" | "header.cc" | "header.bcc" | "recipient_address"
                         | "smtp_address" => Some("email.recipient"),
-                        "message_class" => Some("email.message_class"),
+                        "message_class"
+                            if raw_text(raw(o))
+                                .is_some_and(|s| s == "IPM.Note" || s.starts_with("IPM.Note.")) =>
+                        {
+                            Some("email.message_class")
+                        }
                         _ => None,
                     }
                 } else {

@@ -114,6 +114,75 @@ fn privacy_name(name: &str) -> bool {
                 | "owner_name"
         )
 }
+fn mail_identity_header(name: &str) -> bool {
+    matches!(
+        name,
+        "from"
+            | "to"
+            | "cc"
+            | "bcc"
+            | "reply-to"
+            | "sender"
+            | "resent-from"
+            | "resent-to"
+            | "resent-cc"
+            | "resent-bcc"
+            | "resent-sender"
+            | "return-path"
+            | "envelope-to"
+            | "delivered-to"
+            | "x-original-to"
+            | "received"
+            | "message-id"
+            | "in-reply-to"
+            | "references"
+    )
+}
+fn mail_identity_alias(o: &MetadataObservation) -> bool {
+    let name = field(o);
+    if o.tag.namespace.starts_with("email.") {
+        return name
+            .strip_prefix("header.")
+            .is_some_and(mail_identity_header);
+    }
+    if !o.tag.namespace.starts_with("document.ole.") || !o.tag.namespace.contains(".msg.") {
+        return false;
+    }
+    if name
+        .strip_prefix("header.")
+        .is_some_and(mail_identity_header)
+    {
+        return true;
+    }
+    // Known decoded MAPI aliases. Unknown named properties and unrelated
+    // namespaces remain outside this field-selected profile's guarantee.
+    matches!(
+        name.as_str(),
+        "sender_display_name"
+            | "sender_smtp_address"
+            | "recipient_address"
+            | "smtp_address"
+            | "display_name"
+            | "display_to"
+            | "display_cc"
+            | "display_bcc"
+            | "transport_headers"
+            | "unclassified_from"
+            | "unclassified_to"
+            | "unclassified_cc"
+            | "unclassified_bcc"
+    ) || name
+        .strip_prefix("tag_0x")
+        .and_then(|id| u32::from_str_radix(id, 16).ok())
+        .is_some_and(|id| {
+            // MS-OXPROPS: ReceivedBy/SentRepresenting/ReceivedRepresenting names
+            // and addresses, plus the legacy InternetReturnPath/OriginalMessageId.
+            matches!(
+                id,
+                0x0040 | 0x0042 | 0x0044 | 0x0065 | 0x0076 | 0x0078 | 0x1046
+            )
+        })
+}
 fn selected_claim(selector: &Selector, c: &NormalizedClaim) -> bool {
     match selector {
         Selector::AllMetadata => true,
@@ -136,7 +205,9 @@ fn selected_observation(selector: &Selector, o: &MetadataObservation) -> bool {
         Selector::AllMetadata => true,
         Selector::RawNamespacePrefix(p) => o.tag.namespace.starts_with(p),
         Selector::RawName(n) => field(o) == n.to_ascii_lowercase(),
-        Selector::Privacy => privacy_name(&field(o)) || o.tag.namespace.ends_with(".gps"),
+        Selector::Privacy => {
+            privacy_name(&field(o)) || o.tag.namespace.ends_with(".gps") || mail_identity_alias(o)
+        }
         _ => false,
     }
 }
@@ -218,7 +289,23 @@ pub fn preview(
     let mut keys = BTreeMap::new();
     let mut work = 0usize;
     let mut historical_paths: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut mail_headers = BTreeSet::new();
     for o in &record.observations {
+        if o.tag.namespace.starts_with("email.")
+            && o.tag.name.as_deref() == Some("header_name")
+            && let RawValue::Text(value) = o.interpreted_value.as_ref().unwrap_or(&o.raw_value)
+            && value.lossless
+            && mail_identity_header(&value.text.trim().to_ascii_lowercase())
+        {
+            // header_text/angle_address_claim duplicate structured header fields
+            // without claim links. Scope the selection to this exact packet and
+            // parser, preserving subject/body and unrelated messages.
+            mail_headers.insert((
+                o.tag.namespace.as_str(),
+                o.provenance.stream_id.as_deref(),
+                o.provenance.parser.id.as_str(),
+            ));
+        }
         if o.tag.namespace.starts_with("pdf.history.revision")
             && o.tag.name.as_deref() == Some("history_field_path")
             && let RawValue::Text(value) = o.interpreted_value.as_ref().unwrap_or(&o.raw_value)
@@ -250,6 +337,12 @@ pub fn preview(
                 return Err(invalid("redaction comparison budget exceeded"));
             }
             if selected_observation(&rule.selector, o)
+                || matches!(&rule.selector, Selector::Privacy)
+                    && mail_headers.contains(&(
+                        o.tag.namespace.as_str(),
+                        o.provenance.stream_id.as_deref(),
+                        o.provenance.parser.id.as_str(),
+                    ))
                 || historical_paths
                     .get(o.tag.namespace.as_str())
                     .is_some_and(|paths| {

@@ -287,3 +287,24 @@ fn libraw_whole_image_identity_joins_the_original_image_without_losing_packet_pr
         Some("raw")
     );
 }
+
+#[test]
+fn imported_unknown_vendor_names_remain_raw_without_breaking_normalization() {
+    let mut r = record();
+    observe(
+        &mut r,
+        "image.tiff.ifd0.exif0.maker_note.canon",
+        "unknown/field",
+        RawValue::Unsigned(42),
+    );
+    observe(
+        &mut r,
+        "image.tiff.ifd0.exif0.maker_note.fujifilm",
+        "미확인",
+        text("original"),
+    );
+    let before = r.observations.clone();
+    normalize(&mut r);
+    assert!(r.claims.is_empty());
+    assert_eq!(r.observations, before);
+}
