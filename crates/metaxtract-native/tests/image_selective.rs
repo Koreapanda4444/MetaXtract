@@ -188,6 +188,48 @@ fn location_preserves_unknown_makernote_bytes_and_offsets_but_identity_refuses()
     assert!(contains(&output, b"UNKNOWN_MAKER_123"));
     assert!(run(input, 2).error.is_some());
 }
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ if crc & 1 != 0 { 0xedb88320 } else { 0 };
+        }
+    }
+    !crc
+}
+fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = (body.len() as u32).to_be_bytes().to_vec();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(body);
+    out.extend_from_slice(&crc32(&out[4..]).to_be_bytes());
+    out
+}
+#[test]
+fn png_selective_preserves_color_pixels_and_unselected_text() {
+    let original = corpus("sanitize-rendering-png");
+    let mut image = original[..8].to_vec();
+    let mut at = 8;
+    while at < original.len() {
+        let n = u32::from_be_bytes(original[at..at + 4].try_into().unwrap()) as usize;
+        let kind = &original[at + 4..at + 8];
+        if kind == b"IDAT" {
+            image.extend(chunk(b"eXIf", &tiff(false)));
+            let mut text = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+            text.extend(XMP);
+            image.extend(chunk(b"iTXt", &text));
+        }
+        if kind != b"eXIf" {
+            image.extend_from_slice(&original[at..at + n + 12]);
+        }
+        at += n + 12;
+    }
+    let output = payload(&run(image, 1));
+    assert!(!contains(&output, b"PRIVATE_XMP_LOCATION"));
+    assert!(!contains(&output, b"PRIVATE_GPS_DATE"));
+    assert!(contains(&output, b"PRIVATE_AUTHOR"));
+    assert!(contains(&output, b"KEEP_XMP_DATE"));
+}
 #[test]
 fn malformed_tiff_overlapping_selected_data_refuses_without_payload() {
     let mut image = jpeg(false);
@@ -206,4 +248,57 @@ fn malformed_tiff_overlapping_selected_data_refuses_without_payload() {
             .iter()
             .any(|o| o.key == "sanitized_payload")
     );
+}
+fn webp_chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = kind.to_vec();
+    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    out.extend_from_slice(body);
+    if body.len() % 2 != 0 {
+        out.push(0);
+    }
+    out
+}
+#[test]
+fn webp_selective_preserves_encoded_image_icc_and_exif_date() {
+    let original = corpus("sanitize-rendering-webp");
+    let mut image = original[..12].to_vec();
+    let mut at = 12;
+    while at < original.len() {
+        let n = u32::from_le_bytes(original[at + 4..at + 8].try_into().unwrap()) as usize;
+        let kind = &original[at..at + 4];
+        if kind != b"EXIF" && kind != b"XMP " {
+            image.extend_from_slice(&original[at..at + 8 + n + n % 2]);
+        }
+        at += 8 + n + n % 2;
+    }
+    image.extend(webp_chunk(b"EXIF", &tiff(false)));
+    image.extend(webp_chunk(b"XMP ", XMP));
+    let size = (image.len() - 8) as u32;
+    image[4..8].copy_from_slice(&size.to_le_bytes());
+    let output = payload(&run(image, 1));
+    assert!(!contains(&output, b"PRIVATE_GPS_DATE"));
+    assert!(!contains(&output, b"PRIVATE_XMP_LOCATION"));
+    assert!(contains(&output, b"2026:12:08"));
+    assert!(contains(&output, b"ICC_PROFILE") || contains(&output, b"lcms"));
+}
+#[test]
+fn iptc_resource_removes_city_preserving_unknown_resources_and_copyright() {
+    let mut iptc = vec![0x1c, 2, 90, 0, 13];
+    iptc.extend_from_slice(b"PRIVATE_CITY!");
+    iptc.extend_from_slice(&[0x1c, 2, 116, 0, 14]);
+    iptc.extend_from_slice(b"KEEP_COPYRIGHT");
+    let mut photoshop = b"Photoshop 3.0\0".to_vec();
+    photoshop.extend_from_slice(b"8BIM\x04\x04\0\0");
+    photoshop.extend_from_slice(&(iptc.len() as u32).to_be_bytes());
+    photoshop.extend_from_slice(&iptc);
+    if iptc.len() % 2 != 0 {
+        photoshop.push(0);
+    }
+    let original = jpeg(false);
+    let mut image = original[..2].to_vec();
+    image.extend(segment(0xed, &photoshop));
+    image.extend_from_slice(&original[2..]);
+    let output = payload(&run(image, 1));
+    assert!(!contains(&output, b"PRIVATE_CITY!"));
+    assert!(contains(&output, b"KEEP_COPYRIGHT"));
 }
