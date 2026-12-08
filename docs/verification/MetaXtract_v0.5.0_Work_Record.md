@@ -1,17 +1,21 @@
-# MetaXtract v0.5.0 작업·재개 기록
+# MetaXtract v0.5.0 완료·검증·인계 기록
 
 기준: 2026-12-08. 이 문서는 릴리즈 main과 분리된 문서 브랜치의 기록이다.
 
-## 현재 상태
+## 현재 상태 — 요청 작업 완료
 
-기존01~06을 보존하고01~35 커밋이 main에 반영됐다. main은 `0daae318ceec402a76721c3037ba4eecaa48e41d`이다. 정식 릴리즈의 최종 검증은 아직 완료 확인 전이다.
+기존01~06을 보존하고07~35 구현·검증·커밋·푸시와 정식 릴리즈를 완료했다. 제품 main·v0.5.0 태그·검증 CI의 SHA는 모두 `0daae318ceec402a76721c3037ba4eecaa48e41d`이다. 이 요청의 제품 구현·배포 작업은 남아 있지 않으며 릴리즈를 다시 만들거나01번부터 재구현하지 않는다.
 
-- 준비 SHA `f10534078c42a5aa164168b21cac3e4abd39b3aa`: [준비 CI47972322357](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47972322357)10개 작업 전체success.
-- 게시 SHA `0daae318ceec402a76721c3037ba4eecaa48e41d`: [게시 CI47982287774](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47982287774)10개 작업 전체success. 세 OS 빌드·추출·설치·v0.4.1 업그레이드·sanitizer 포함.
-- 35번은 준비 SHA의 직접 자식이며 release-intent.json 한 파일만 변경해 validated_commit/validated_run을 연결했다.
-- [자동 게시47993092491](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47993092491): 실행 중. 다음 작업은 태그/main/CI/패키지/대응 소스 SHA·버전, 자산 업로드·재다운로드 체크섬과 정식 공개 상태 확인이다.
-- 수정 중 제품 파일: 없음. 릴리즈 main은 고정하고 이 문서 브랜치만 갱신한다.
-- 로컬 마지막 확인은 준비 SHA에서clean. 실행 환경 재시작이502 Bad Gateway로 실패해 로컬 동기화는 미수행이다. 재연결 시 로컬/원격/미커밋 상태부터 확인하고 기존 작업을 보존한다. reset/clean/force push 금지.
+- [v0.5.0 정식 릴리즈](https://github.com/Koreapanda4444/MetaXtract/releases/tag/v0.5.0): draft=false,prerelease=false,latest=true. 게시 시각 2026-12-08 14:18:07 KST.
+- [준비 CI47972322357](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47972322357): 준비SHA `f10534078c42a5aa164168b21cac3e4abd39b3aa`,10개 작업 전체success.
+- [게시 CI47982287774](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47982287774): 게시SHA `0daae318ceec402a76721c3037ba4eecaa48e41d`,10개 작업 전체success. 세 OS 빌드·추출·설치·v0.4.1 업그레이드·sanitizer 포함.
+- [자동 게시47993092491](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47993092491): 전체success. 앱/worker/대응 소스의0.5.0 버전·커밋·clean 상태,업로드 자산과 재다운로드 체크섬을 검증했다.
+- 35번은 준비 SHA의 직접 자식이며 release-intent.json 한 파일만 변경해 validated_commit/validated_run을 연결했다. 제품 main은 이후 변경하지 않았다.
+- 수정 중 제품 파일: 없음. 실제01~35 SHA 목록과 결과·범위는 아래 표에 있다.
+
+### 로컬 재개 시 주의
+
+실행 환경 재시작이502 Bad Gateway로 실패해 로컬 동기화는 수행하지 못했다. 마지막 확인 로컬은 준비 SHA `f10534078c42a5aa164168b21cac3e4abd39b3aa`에서clean이며, 게시35는 원격 Git API의 부모/단일파일 diff 검증과 조건부 fast-forward로 반영했다. 다시 연결되면 현재 로컬/원격/미커밋 상태부터 확인하고 기존 작업을 보존한다. clean이고 단순히 뒤처진 경우에만 일반 fast-forward로 동기화한다. reset/clean/force push로 덮어쓰지 않는다. 코드·정식 릴리즈·최신 인계 기록은 원격에 저장돼 있다.
 
 ## 게시 CI 검증 결과
 
@@ -28,7 +32,31 @@
 - 게시 SHA 설치 jobs147227459645(Linux),147227459556(macOS),147227459559(Windows) 모두success. 실제 최종 영수증에서 동일한게시 SHA/0.5.0, 이전d8833e382517d23d27bb681c91fac79d1bf2b5d0/0.4.1, previous-package 업그레이드를 확인했다.
 - 세 플랫폼의 기존데이터/대기배치 재개/프리셋 유지, GUI CSV미리보기·프리셋 저장/재열기·공통출력 일치, 보호입력105/세션10/선택이미지19/HEIF24사본·12거부가 모두 통과했다. Linux 독립디코더1.21.2, 다른플랫폼 decoder=null이다.
 - Windows는 이전NSIS 설치 프로그램을 사용한 교차버전 설치/업그레이드/삭제와 사용자데이터 보존을 확인했다(unsigned). macOS는 이전portable.app→현재.app 상태보존 업그레이드와 별도현재DMG mount/copy/run/remove를 확인했다(ad-hoc,notarization=false).
-- 자동 게시의 최종 자산·다운로드 검증은 아직 완료 확인 전이다.
+- 자동 게시47993092491도success. draft와 공개 상태에서 모든 자산을 재다운로드해체크섬을 대조했고, v0.5.0이최신 정식릴리즈로공개된것을확인했다.
+
+## 정식 릴리즈 자산 검증
+
+[게시 검증 job147229795020](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47993092491/job/147229795020)의 완료 로그에서 `Published and downloaded assets verified`를 확인했다. release.py는 게시 CI의 세 플랫폼 패키지와 대응 소스를 검증한 뒤 draft/public 양쪽에서27개 자산을 내려받아 각각의 SHA256을대조한다. 로컬 실행 환경에서 수동 재다운로드했다고 주장하는 것이 아니다.
+
+공개 API에서도 tag/main/CI 모두같은SHA, draft=false,prerelease=false,latest=true,27개 자산의 uploaded 상태·양수 크기·GitHub SHA256을 확인했다. 구성은 주요13개(실행/설치/압축배포7,대응소스3,서명보고3),개별.sha256 13개,[SHA256SUMS](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/SHA256SUMS)1개다. 전체27개 메타데이터와 검증 상태는 [기계 판독용 기록](MetaXtract_v0.5.0_Status.json)에 보존했다.
+
+Windows x64는 unsigned,macOS ARM64는 ad-hoc 서명·not-notarized다. Linux x64는 서명/공증 대상이 아니다. 서명 보고서의 실제 상태를 정식 배포 여부와 구분한다.
+
+| 주요 자산 | bytes | GitHub SHA256 |
+|---|---:|---|
+| [MetaXtract-0.5.0-aarch64-apple-darwin.tar.gz](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-aarch64-apple-darwin.tar.gz) | 26040441 | `9b731501dba977fb962cc475842f98468ed77d425e8a155b28db177a340ce3c3` |
+| [MetaXtract-0.5.0-amd64.deb](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-amd64.deb) | 25689190 | `9496c246429ca44fa48c9f384c61764f541a485bb80f8168fc66d5275362baef` |
+| [MetaXtract-0.5.0-macOS.dmg](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-macOS.dmg) | 35351179 | `21366ca237822d0fd51a8bd999291c364d4807d8d4555a0bb9edd2d5728dc851` |
+| [MetaXtract-0.5.0-Windows-Setup.exe](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-Windows-Setup.exe) | 28074967 | `d065178f7596e0eadbe68aaa69a889b24698bd267a96dd1c0901629b6bfe4532` |
+| [MetaXtract-0.5.0-x86_64-pc-windows-msvc.zip](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64-pc-windows-msvc.zip) | 29408550 | `a4b8d06554da44b26b7f8f281a4664b815666a16738dcfa24330598ea7b011e9` |
+| [MetaXtract-0.5.0-x86_64-unknown-linux-gnu.tar.gz](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64-unknown-linux-gnu.tar.gz) | 32663158 | `4f7c8485679e738f0db7314eb1deaf8f3c1b8355d7152eb5685bfe6501546601` |
+| [MetaXtract-0.5.0-x86_64.AppImage](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64.AppImage) | 30960120 | `73669f4b04715c145ac5c5fa24c983153e364c3e9454c51300969b574781eeb5` |
+| [MetaXtract-signing-0.5.0-aarch64-apple-darwin.json](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-aarch64-apple-darwin.json) | 224 | `8093069ff9f03b4a82f011edb3de6b0a8b96e711b9b4a5b7f93c4cf9b6f6bf48` |
+| [MetaXtract-signing-0.5.0-x86_64-pc-windows-msvc.json](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-x86_64-pc-windows-msvc.json) | 237 | `1554607f06ad2104838d6b171694f5d186e1baa1bb5babacacfde0ae5af47e5d` |
+| [MetaXtract-signing-0.5.0-x86_64-unknown-linux-gnu.json](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-x86_64-unknown-linux-gnu.json) | 237 | `1af5ec08dc69b8eeade3ecaebdda1d1b0c3c814e6a6f9a9b6fdfdc691ac43e57` |
+| [MetaXtract-sources-0.5.0-aarch64-apple-darwin.tar.gz](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-aarch64-apple-darwin.tar.gz) | 56471890 | `f490ca389066e7056a8b5aacdebf18373d1fd5d22457bda47d00a0c4bffd1a7c` |
+| [MetaXtract-sources-0.5.0-x86_64-pc-windows-msvc.tar.gz](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-x86_64-pc-windows-msvc.tar.gz) | 56679160 | `0654c82ace2da099ef53385e9d6a5df301ae840f6bbcc1b7bc1a4f0593916195` |
+| [MetaXtract-sources-0.5.0-x86_64-unknown-linux-gnu.tar.gz](https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-x86_64-unknown-linux-gnu.tar.gz) | 61171193 | `3355a839ddf0d5afbd3efa989d3dcf7b00a1927e6fd8c12ea586f03d796f90c2` |
 
 ## 구현 범위
 

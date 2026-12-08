@@ -1,10 +1,10 @@
 {
   "date": "2026-12-08",
-  "phase": "release_verification_pending",
+  "phase": "complete",
   "repository": "https://github.com/Koreapanda4444/MetaXtract",
   "main_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
   "completed_commits": "01-35",
-  "release_published": false,
+  "release_published": true,
   "preparation": {
     "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
     "run_id": 47972322357,
@@ -380,8 +380,227 @@
     }
   ],
   "release": {
+    "id": 473269246,
+    "tag": "v0.5.0",
+    "url": "https://github.com/Koreapanda4444/MetaXtract/releases/tag/v0.5.0",
+    "published_at": "2026-12-08T05:18:07Z",
+    "published_at_kst": "2026-12-08 14:18:07 KST",
+    "draft": false,
+    "prerelease": false,
+    "latest": true,
     "workflow_run": 47993092491,
-    "status": "in_progress",
-    "published_verified": false
+    "workflow_id": 425487546,
+    "job_id": 147229795020,
+    "conclusion": "success",
+    "verified_main_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+    "verified_tag_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+    "verified_ci_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+    "verified_ci_run": 47982287774,
+    "package_and_corresponding_source_versions_verified": true,
+    "package_sources_clean_verified": true,
+    "uploaded_and_downloaded_checksums_verified": true,
+    "verification_scope": "release.py validates package/corresponding sources and downloads all assets before and after public publication; root checked successful workflow log and public API",
+    "asset_count": 27,
+    "primary_assets": 13,
+    "source_archives": 3,
+    "signing_reports": 3,
+    "individual_sha256_files": 13,
+    "global_sha256_manifest": true,
+    "signing": {
+      "windows": "unsigned",
+      "macos": "ad-hoc",
+      "notarization": "not-notarized"
+    },
+    "assets": [
+      {
+        "name": "MetaXtract-0.5.0-aarch64-apple-darwin.tar.gz",
+        "bytes": 26040441,
+        "digest": "sha256:9b731501dba977fb962cc475842f98468ed77d425e8a155b28db177a340ce3c3",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-aarch64-apple-darwin.tar.gz"
+      },
+      {
+        "name": "MetaXtract-0.5.0-aarch64-apple-darwin.tar.gz.sha256",
+        "bytes": 111,
+        "digest": "sha256:fc505d68342af7c4cd1d1632f4dcbe1e64311a7ba32aeb2abf276198da368d73",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-aarch64-apple-darwin.tar.gz.sha256"
+      },
+      {
+        "name": "MetaXtract-0.5.0-amd64.deb",
+        "bytes": 25689190,
+        "digest": "sha256:9496c246429ca44fa48c9f384c61764f541a485bb80f8168fc66d5275362baef",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-amd64.deb"
+      },
+      {
+        "name": "MetaXtract-0.5.0-amd64.deb.sha256",
+        "bytes": 93,
+        "digest": "sha256:a6b4290d461c985010852415ed301cc4e87415b30dbf2860d2ed7c56042720ac",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-amd64.deb.sha256"
+      },
+      {
+        "name": "MetaXtract-0.5.0-macOS.dmg",
+        "bytes": 35351179,
+        "digest": "sha256:21366ca237822d0fd51a8bd999291c364d4807d8d4555a0bb9edd2d5728dc851",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-macOS.dmg"
+      },
+      {
+        "name": "MetaXtract-0.5.0-macOS.dmg.sha256",
+        "bytes": 93,
+        "digest": "sha256:afb0e6223640b7f5956b0d41503fc6a720405793d963d318a1b769c7d7585316",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-macOS.dmg.sha256"
+      },
+      {
+        "name": "MetaXtract-0.5.0-Windows-Setup.exe",
+        "bytes": 28074967,
+        "digest": "sha256:d065178f7596e0eadbe68aaa69a889b24698bd267a96dd1c0901629b6bfe4532",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-Windows-Setup.exe"
+      },
+      {
+        "name": "MetaXtract-0.5.0-Windows-Setup.exe.sha256",
+        "bytes": 102,
+        "digest": "sha256:6a10cef0fb999a0435c2f7a08ed839767e1e7698d9ca39d9b8cf992f600f8c63",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-Windows-Setup.exe.sha256"
+      },
+      {
+        "name": "MetaXtract-0.5.0-x86_64-pc-windows-msvc.zip",
+        "bytes": 29408550,
+        "digest": "sha256:a4b8d06554da44b26b7f8f281a4664b815666a16738dcfa24330598ea7b011e9",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64-pc-windows-msvc.zip"
+      },
+      {
+        "name": "MetaXtract-0.5.0-x86_64-pc-windows-msvc.zip.sha256",
+        "bytes": 111,
+        "digest": "sha256:26ca2d3969fd41bf97a4c40317f21e3b9c3d92a9af8a9cfb36edb894070e037b",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64-pc-windows-msvc.zip.sha256"
+      },
+      {
+        "name": "MetaXtract-0.5.0-x86_64-unknown-linux-gnu.tar.gz",
+        "bytes": 32663158,
+        "digest": "sha256:4f7c8485679e738f0db7314eb1deaf8f3c1b8355d7152eb5685bfe6501546601",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+      },
+      {
+        "name": "MetaXtract-0.5.0-x86_64-unknown-linux-gnu.tar.gz.sha256",
+        "bytes": 115,
+        "digest": "sha256:1a92860b22d52684e3ba088c378146903c7393d3c7e3fbf71061e2694276c6b0",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64-unknown-linux-gnu.tar.gz.sha256"
+      },
+      {
+        "name": "MetaXtract-0.5.0-x86_64.AppImage",
+        "bytes": 30960120,
+        "digest": "sha256:73669f4b04715c145ac5c5fa24c983153e364c3e9454c51300969b574781eeb5",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64.AppImage"
+      },
+      {
+        "name": "MetaXtract-0.5.0-x86_64.AppImage.sha256",
+        "bytes": 99,
+        "digest": "sha256:03fa76cfc4de0394315f0f180567ca40cd245e5d4443d1fd082257ac213a795a",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-0.5.0-x86_64.AppImage.sha256"
+      },
+      {
+        "name": "MetaXtract-signing-0.5.0-aarch64-apple-darwin.json",
+        "bytes": 224,
+        "digest": "sha256:8093069ff9f03b4a82f011edb3de6b0a8b96e711b9b4a5b7f93c4cf9b6f6bf48",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-aarch64-apple-darwin.json"
+      },
+      {
+        "name": "MetaXtract-signing-0.5.0-aarch64-apple-darwin.json.sha256",
+        "bytes": 117,
+        "digest": "sha256:fad1d054e0908c30b65136a98cd0fdd6f259e039fd09184d1413f52e6f829913",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-aarch64-apple-darwin.json.sha256"
+      },
+      {
+        "name": "MetaXtract-signing-0.5.0-x86_64-pc-windows-msvc.json",
+        "bytes": 237,
+        "digest": "sha256:1554607f06ad2104838d6b171694f5d186e1baa1bb5babacacfde0ae5af47e5d",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-x86_64-pc-windows-msvc.json"
+      },
+      {
+        "name": "MetaXtract-signing-0.5.0-x86_64-pc-windows-msvc.json.sha256",
+        "bytes": 120,
+        "digest": "sha256:d81add94238702eb75139b560d744384a483ce9cf36fc011bc0e7fae50ec7287",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-x86_64-pc-windows-msvc.json.sha256"
+      },
+      {
+        "name": "MetaXtract-signing-0.5.0-x86_64-unknown-linux-gnu.json",
+        "bytes": 237,
+        "digest": "sha256:1af5ec08dc69b8eeade3ecaebdda1d1b0c3c814e6a6f9a9b6fdfdc691ac43e57",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-x86_64-unknown-linux-gnu.json"
+      },
+      {
+        "name": "MetaXtract-signing-0.5.0-x86_64-unknown-linux-gnu.json.sha256",
+        "bytes": 121,
+        "digest": "sha256:bc44e3fe535979c585e9e983fb116a48a97f1248dcad7615f0d3a664f184c285",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-signing-0.5.0-x86_64-unknown-linux-gnu.json.sha256"
+      },
+      {
+        "name": "MetaXtract-sources-0.5.0-aarch64-apple-darwin.tar.gz",
+        "bytes": 56471890,
+        "digest": "sha256:f490ca389066e7056a8b5aacdebf18373d1fd5d22457bda47d00a0c4bffd1a7c",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-aarch64-apple-darwin.tar.gz"
+      },
+      {
+        "name": "MetaXtract-sources-0.5.0-aarch64-apple-darwin.tar.gz.sha256",
+        "bytes": 119,
+        "digest": "sha256:711c174c06922a58888bce1cd74f6643b8a4c4adf1f027c2491a34c2b7c4d443",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-aarch64-apple-darwin.tar.gz.sha256"
+      },
+      {
+        "name": "MetaXtract-sources-0.5.0-x86_64-pc-windows-msvc.tar.gz",
+        "bytes": 56679160,
+        "digest": "sha256:0654c82ace2da099ef53385e9d6a5df301ae840f6bbcc1b7bc1a4f0593916195",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-x86_64-pc-windows-msvc.tar.gz"
+      },
+      {
+        "name": "MetaXtract-sources-0.5.0-x86_64-pc-windows-msvc.tar.gz.sha256",
+        "bytes": 122,
+        "digest": "sha256:2425eb473bb26473f9a174ccde84723ce56d6c5ad1a142fac50bae18e2820138",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-x86_64-pc-windows-msvc.tar.gz.sha256"
+      },
+      {
+        "name": "MetaXtract-sources-0.5.0-x86_64-unknown-linux-gnu.tar.gz",
+        "bytes": 61171193,
+        "digest": "sha256:3355a839ddf0d5afbd3efa989d3dcf7b00a1927e6fd8c12ea586f03d796f90c2",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+      },
+      {
+        "name": "MetaXtract-sources-0.5.0-x86_64-unknown-linux-gnu.tar.gz.sha256",
+        "bytes": 123,
+        "digest": "sha256:c72a181da772f8fc150faac1bcbe303c133e5895a9f4272703cfc47649aa36c7",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/MetaXtract-sources-0.5.0-x86_64-unknown-linux-gnu.tar.gz.sha256"
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 1442,
+        "digest": "sha256:f1d86136ecd8172b1ea9ec6d00181e7988157c1f2c70cac4dfabe5853fe4d255",
+        "state": "uploaded",
+        "url": "https://github.com/Koreapanda4444/MetaXtract/releases/download/v0.5.0/SHA256SUMS"
+      }
+    ]
   }
 }
