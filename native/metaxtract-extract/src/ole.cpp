@@ -1,5 +1,6 @@
 #include "ole.hpp"
 #include "hwp.hpp"
+#include "msg.hpp"
 
 #include <array>
 
@@ -238,6 +239,16 @@ public:
         read_header();
         std::uint64_t macros = 0, embeddings = 0, orphans = 0, streams = 0;
         HwpState hwp;
+        MsgState msg;
+        const bool has_msg = std::any_of(directory.begin(), directory.end(), [](const auto& item) { return item.reachable && item.name == "__properties_version1.0"; });
+        if (has_msg) {
+            for (const auto& item : directory) {
+                if (item.reachable && item.kind == 1) {
+                    charge(256 + item.path.size() + item.name.size());
+                    msg.storages.emplace(item.path, item.name);
+                }
+            }
+        }
         std::vector<std::size_t> order;
         charge(2 * directory.size() * sizeof(std::size_t));
         order.reserve(directory.size());
@@ -259,7 +270,7 @@ public:
             if (entry.kind != 2) { continue; }
             ++streams;
             try {
-                const auto bytes = stream(entry, field.group);
+                auto bytes = stream(entry, field.group);
                 Reader payload(source.context, bytes, field.group, packet);
                 payload.decoded("stream_payload", ValueKind::DecodedBytes, {bytes.begin(), bytes.end()}, packet, 3, "binary");
                 if (entry.reachable && entry.path == "/FileHeader") {
@@ -286,12 +297,21 @@ public:
                     const auto nested = inspect_compound(payload, nesting + 1);
                     if (nested == ParseStatus::Malformed || status == ParseStatus::Complete) { status = nested; }
                 }
+                if (entry.reachable && has_msg) {
+                    const auto slash = entry.path.rfind('/');
+                    const auto parent = slash == std::string::npos ? std::string{} : entry.path.substr(0, slash);
+                    charge(256 + entry.path.size() + packet.size());
+                    msg.streams.push_back({parent, entry.name, packet, std::move(bytes)});
+                }
             } catch (const Failure& error) {
                 field.diagnostic("stream_failure", error.message, 0);
                 if (source.context.budget().status() != BudgetStatus::Ok) { throw; }
                 if (error.status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = error.status; }
             }
         }
+        const auto msg_status = inspect_msg(source, msg);
+        if (msg_status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = msg_status; }
+
         const auto hwp_status = finish_hwp(source, hwp);
         if (hwp_status == ParseStatus::Malformed || status == ParseStatus::Complete) { status = hwp_status; }
         source.derived("stream_count", streams); source.derived("macro_marker_count", macros);
@@ -311,7 +331,7 @@ namespace metaxtract::native {
 namespace {
 class OleParser final : public Parser {
     const ParserCapability& capability() const noexcept override {
-        static const ParserCapability value{"document.ole", "OLE compound and legacy Office metadata", "1", Extract | EnumerateChildren, {"doc", "dot", "xls", "xlt", "ppt", "pps", "pot", "ole", "cfb", "hwp"}};
+        static const ParserCapability value{"document.ole", "OLE compound, Outlook MSG and legacy Office metadata", "2", Extract | EnumerateChildren, {"doc", "dot", "xls", "xlt", "ppt", "pps", "pot", "ole", "cfb", "hwp", "msg"}};
         return value;
     }
     ParseStatus run(ParserContext& context) const override {
