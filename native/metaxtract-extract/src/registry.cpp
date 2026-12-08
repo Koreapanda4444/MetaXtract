@@ -28,6 +28,8 @@ std::unique_ptr<Parser> document_hwpx_parser();
 std::unique_ptr<Parser> document_preview_parser();
 std::unique_ptr<Parser> document_ole_parser();
 std::unique_ptr<Parser> email_mime_parser();
+std::unique_ptr<Parser> email_mboxo_parser();
+std::unique_ptr<Parser> email_mboxrd_parser();
 std::unique_ptr<Parser> archive_metadata_parser();
 std::unique_ptr<Parser> binary_metadata_parser();
 std::unique_ptr<Parser> resource_metadata_parser();
@@ -82,6 +84,8 @@ const ParserRegistry& default_registry() noexcept {
         result.add(document_preview_parser());
         result.add(document_ole_parser());
         result.add(email_mime_parser());
+        result.add(email_mboxo_parser());
+        result.add(email_mboxrd_parser());
         result.add(archive_metadata_parser());
         result.add(binary_metadata_parser());
         result.add(resource_metadata_parser());
