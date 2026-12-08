@@ -197,10 +197,19 @@
     ]
   },
   "last_verified_local": {
-    "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
+    "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+    "origin_main": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+    "tag_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
     "clean": true,
-    "synchronization_pending": true,
-    "reason": "executor startup failed: 502 Bad Gateway"
+    "synchronization_pending": false,
+    "recovery_method": "fresh clone after previous temporary workspace became empty",
+    "prior_checkpoint": {
+      "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
+      "tracked_delta_bytes": 0,
+      "untracked_sources": 0,
+      "clean": true
+    },
+    "reason": null
   },
   "commits": [
     {
