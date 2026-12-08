@@ -4,16 +4,16 @@
 
 ## 현재 상태
 
-기존01~06을 보존하고07~35 구현·검증·커밋·푸시를 수행했다. main은 `0daae318ceec402a76721c3037ba4eecaa48e41d`이다. 정식 릴리즈는 아직 게시하지 않았다.
+기존01~06을 보존하고01~35 커밋이 main에 반영됐다. main은 `0daae318ceec402a76721c3037ba4eecaa48e41d`이다. 정식 릴리즈의 최종 검증은 아직 완료 확인 전이다.
 
-- 준비 SHA: `f10534078c42a5aa164168b21cac3e4abd39b3aa`
-- [준비 CI47972322357](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47972322357): 10개 작업 전체 success. 세 OS 빌드/추출/설치/업그레이드와 sanitizer 포함.
-- 35번 게시 커밋: `0daae318ceec402a76721c3037ba4eecaa48e41d`, 준비 SHA의 직접 자식. release-intent.json 한 파일만 변경하며 validated_commit과 validated_run을 위 준비 결과에 연결했다.
-- [게시 CI47982287774](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47982287774): 진행 중. 이 결과를 성공으로 표시하거나 정식 릴리즈 완료로 오인하지 말 것.
-- 수정 중 제품 파일: 없음. 다음 작업: 게시 CI 전체 성공 → 자동 Publish desktop release 실행 → 태그/main/CI/패키지/대응 소스 SHA와 버전·다운로드 체크섬 확인 → 이 기록 완료 갱신.
-- 로컬 마지막 확인은 준비 SHA에서 clean. 실행 환경 오프라인 이후 게시 커밋은 GitHub Git API로 검증·조건부 fast-forward했다. 로컬은 재연결 후 최신 원격과 작업 상태부터 다시 확인해야 한다. reset/clean/force push 금지.
+- 준비 SHA `f10534078c42a5aa164168b21cac3e4abd39b3aa`: [준비 CI47972322357](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47972322357)10개 작업 전체success.
+- 게시 SHA `0daae318ceec402a76721c3037ba4eecaa48e41d`: [게시 CI47982287774](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47982287774)10개 작업 전체success. 세 OS 빌드·추출·설치·v0.4.1 업그레이드·sanitizer 포함.
+- 35번은 준비 SHA의 직접 자식이며 release-intent.json 한 파일만 변경해 validated_commit/validated_run을 연결했다.
+- [자동 게시47993092491](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47993092491): 실행 중. 다음 작업은 태그/main/CI/패키지/대응 소스 SHA·버전, 자산 업로드·재다운로드 체크섬과 정식 공개 상태 확인이다.
+- 수정 중 제품 파일: 없음. 릴리즈 main은 고정하고 이 문서 브랜치만 갱신한다.
+- 로컬 마지막 확인은 준비 SHA에서clean. 실행 환경 재시작이502 Bad Gateway로 실패해 로컬 동기화는 미수행이다. 재연결 시 로컬/원격/미커밋 상태부터 확인하고 기존 작업을 보존한다. reset/clean/force push 금지.
 
-## 게시 CI 중간 확인
+## 게시 CI 검증 결과
 
 게시 SHA `0daae318ceec402a76721c3037ba4eecaa48e41d`의 [Linux job147194266543](https://github.com/Koreapanda4444/MetaXtract/actions/runs/47982287774/job/147194266543)은 전체 성공했다. 실제 완료 로그에서 Rust173/0(30그룹), native CTest1/1, debug/release 각각976계약 통과를 확인했다.
 
@@ -24,7 +24,11 @@
 - 새 수치는 완료 로그와 GitHub artifact 메타데이터에서 확인했다. 실행 환경 오프라인으로 새 ZIP 본문은 직접 디코드하지 않았으며, 아래 상세 clean/input-digest/작업별 수치는 직접 읽은 준비 SHA 결과로 구분한다.
 - 게시 SHA의 sanitizer job147194266429도 전체 성공했다. 실제 로그에서 ASan/UBSan native1/1, FFI976, selective7/7, protected8/8과 detect_leaks/halt/UBSan stacktrace 설정을 확인했다. sanitizer 오류 보고가 없다.
 - 게시 SHA의 macOS native job147194266455도 전체 성공했다. 실제 로그에서 Rust173/0, CTest1/1, debug/release 각각976계약을 확인했다.
-- 게시 CI의 Windows native·세 OS 설치 검증은 아직 진행 중이다. 정식 릴리즈 완료로 표시하지 않는다.
+- 게시 SHA의 Windows native job147194266534도 전체 성공했다. 실제 로그에서 Rust167/0(30그룹), CTest1/1, debug/release 각각976계약을 확인했다.
+- 게시 SHA 설치 jobs147227459645(Linux),147227459556(macOS),147227459559(Windows) 모두success. 실제 최종 영수증에서 동일한게시 SHA/0.5.0, 이전d8833e382517d23d27bb681c91fac79d1bf2b5d0/0.4.1, previous-package 업그레이드를 확인했다.
+- 세 플랫폼의 기존데이터/대기배치 재개/프리셋 유지, GUI CSV미리보기·프리셋 저장/재열기·공통출력 일치, 보호입력105/세션10/선택이미지19/HEIF24사본·12거부가 모두 통과했다. Linux 독립디코더1.21.2, 다른플랫폼 decoder=null이다.
+- Windows는 이전NSIS 설치 프로그램을 사용한 교차버전 설치/업그레이드/삭제와 사용자데이터 보존을 확인했다(unsigned). macOS는 이전portable.app→현재.app 상태보존 업그레이드와 별도현재DMG mount/copy/run/remove를 확인했다(ad-hoc,notarization=false).
+- 자동 게시의 최종 자산·다운로드 검증은 아직 완료 확인 전이다.
 
 ## 구현 범위
 

@@ -1,6 +1,6 @@
 {
   "date": "2026-12-08",
-  "phase": "publish_ci_in_progress",
+  "phase": "release_verification_pending",
   "repository": "https://github.com/Koreapanda4444/MetaXtract",
   "main_sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
   "completed_commits": "01-35",
@@ -14,7 +14,7 @@
   "publication": {
     "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
     "run_id": 47982287774,
-    "conclusion": null,
+    "conclusion": "success",
     "linux": {
       "job_id": 147194266543,
       "conclusion": "success",
@@ -63,13 +63,144 @@
       "native_ctest": 1,
       "debug_contracts": 976,
       "release_contracts": 976
-    }
+    },
+    "jobs": 10,
+    "windows_native": {
+      "job_id": 147194266534,
+      "conclusion": "success",
+      "rust_tests": 167,
+      "rust_result_groups": 30,
+      "native_ctest": 1,
+      "debug_contracts": 976,
+      "release_contracts": 976
+    },
+    "installation_receipts": [
+      {
+        "platform": "Linux",
+        "job_id": 147227459645,
+        "target": "x86_64-unknown-linux-gnu",
+        "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+        "previous_sha": "d8833e382517d23d27bb681c91fac79d1bf2b5d0",
+        "previous_version": "0.4.1",
+        "current_version": "0.5.0",
+        "upgrade_kind": "previous-package",
+        "installation": true,
+        "upgrade": true,
+        "rollback": true,
+        "removal": true,
+        "native_formats": {
+          "appimage_extraction_run": true,
+          "deb_install_upgrade_remove": true,
+          "deb_extracted_run": false
+        },
+        "previous_data": {
+          "pending_batch_reopened": true,
+          "legacy_policy_preserved": true,
+          "pending_batch_resumed": true,
+          "gui_seeded": true,
+          "legacy_desktop_preset_reopened": true
+        },
+        "gui_csv": {
+          "preview": true,
+          "preset_saved_reopened": true,
+          "shared_export_bytes_equal": true,
+          "legacy_preset_retained": true
+        },
+        "protected_checks": 105,
+        "session_checks": 10,
+        "selective_image_checks": 19,
+        "heif_copies": 24,
+        "heif_refusals": 12,
+        "heif_decoder": "1.21.2"
+      },
+      {
+        "platform": "macOS",
+        "job_id": 147227459556,
+        "target": "aarch64-apple-darwin",
+        "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+        "previous_sha": "d8833e382517d23d27bb681c91fac79d1bf2b5d0",
+        "previous_version": "0.4.1",
+        "current_version": "0.5.0",
+        "upgrade_kind": "previous-package",
+        "installation": true,
+        "upgrade": true,
+        "rollback": true,
+        "removal": true,
+        "native_formats": {
+          "dmg_mount_copy_run_remove": true,
+          "macos_signing": "ad-hoc",
+          "notarization_verified": false
+        },
+        "previous_data": {
+          "pending_batch_reopened": true,
+          "legacy_policy_preserved": true,
+          "pending_batch_resumed": true,
+          "gui_seeded": true,
+          "legacy_desktop_preset_reopened": true
+        },
+        "gui_csv": {
+          "preview": true,
+          "preset_saved_reopened": true,
+          "shared_export_bytes_equal": true,
+          "legacy_preset_retained": true
+        },
+        "protected_checks": 105,
+        "session_checks": 10,
+        "selective_image_checks": 19,
+        "heif_copies": 24,
+        "heif_refusals": 12,
+        "heif_decoder": null
+      },
+      {
+        "platform": "Windows",
+        "job_id": 147227459559,
+        "target": "x86_64-pc-windows-msvc",
+        "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
+        "previous_sha": "d8833e382517d23d27bb681c91fac79d1bf2b5d0",
+        "previous_version": "0.4.1",
+        "current_version": "0.5.0",
+        "upgrade_kind": "previous-package",
+        "installation": true,
+        "upgrade": true,
+        "rollback": true,
+        "removal": true,
+        "native_formats": {
+          "nsis_install_upgrade_remove": true,
+          "previous_installer": true,
+          "cross_version_upgrade": true,
+          "previous_version": "0.4.1",
+          "current_version": "0.5.0",
+          "windows_signing": "unsigned",
+          "embedded_exe_resources": true,
+          "unowned_data_preserved": true
+        },
+        "previous_data": {
+          "pending_batch_reopened": true,
+          "legacy_policy_preserved": true,
+          "pending_batch_resumed": true,
+          "gui_seeded": true,
+          "legacy_desktop_preset_reopened": true
+        },
+        "gui_csv": {
+          "preview": true,
+          "preset_saved_reopened": true,
+          "shared_export_bytes_equal": true,
+          "legacy_preset_retained": true
+        },
+        "protected_checks": 105,
+        "session_checks": 10,
+        "selective_image_checks": 19,
+        "heif_copies": 24,
+        "heif_refusals": 12,
+        "heif_decoder": null
+      }
+    ]
   },
   "last_verified_local": {
     "sha": "f10534078c42a5aa164168b21cac3e4abd39b3aa",
     "clean": true,
     "synchronization_pending": true,
-    "reason": "execution environment offline"
+    "reason": "executor startup failed: 502 Bad Gateway"
   },
   "commits": [
     {
@@ -247,5 +378,10 @@
       "sha": "0daae318ceec402a76721c3037ba4eecaa48e41d",
       "message": "chore(release): publish MetaXtract 0.5.0"
     }
-  ]
+  ],
+  "release": {
+    "workflow_run": 47993092491,
+    "status": "in_progress",
+    "published_verified": false
+  }
 }
