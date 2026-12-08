@@ -20,8 +20,12 @@ struct Directory {
     std::uint64_t table;
     bool little;
 
+    bool contains(std::uint64_t at, std::uint64_t size) const {
+        return at >= begin && at - begin <= length && size <= length - (at - begin);
+    }
+
     void require(std::uint64_t at, std::uint64_t size) const {
-        if (at < begin || at - begin > length || size > length - (at - begin)) {
+        if (!contains(at, size)) {
             throw Failure{ParseStatus::Malformed, "MakerNote range escapes the retained note", source.base + std::min(at, source.size)};
         }
     }
@@ -90,6 +94,7 @@ inline void inspect(const Directory& note, std::span<const Field> supported,
     note.require(note.table, 2);
     const auto count = integer(note.source.read(note.table, 2), 0, 2, note.little);
     note.require(note.table + 2, count * 12);
+    bool malformed_value = false;
     for (std::uint64_t index = 0; index < count; ++index) {
         note.source.entry(); note.source.checkpoint();
         const auto entry_at = note.table + 2 + index * 12;
@@ -105,7 +110,12 @@ inline void inspect(const Directory& note, std::span<const Field> supported,
         }
         const auto length = quantity * unit; // A uint32 count times at most eight.
         const auto at = length <= 4 ? entry_at + 8 : integer(entry, 8, 4, note.little);
-        note.require(at, length);
+        if (!note.contains(at, length)) {
+            note.emit(tag, hex_key(tag), ValueKind::Bytes, "", entry_at, 12);
+            note.source.diagnostic("vendor_value_range", "MakerNote value escapes the retained note; IFD entry retained", entry_at);
+            malformed_value = true;
+            continue;
+        }
         // Retain every tag, including known tags, before attempting interpretation.
         note.emit(tag, hex_key(tag), ValueKind::Bytes, "", at, length);
         const auto field = std::find_if(supported.begin(), supported.end(), [&](const auto& value) { return value.tag == tag; });
@@ -127,12 +137,28 @@ inline void inspect(const Directory& note, std::span<const Field> supported,
         } else if ((type == 3 || type == 4) && quantity == 1) {
             const auto value = integer(note.source.read(at, unit), 0, unit, note.little);
             note.emit(tag, field->key, ValueKind::Unsigned, std::to_string(value), at, unit);
+        } else if (type == 9 && quantity == 1) {
+            const auto bits = integer(note.source.read(at, 4), 0, 4, note.little);
+            note.emit(tag, field->key, ValueKind::Signed, std::to_string(static_cast<std::int32_t>(bits)), at, 4);
+        } else if ((type == 5 || type == 10) && quantity == 1) {
+            const auto bytes = note.source.read(at, 8);
+            const auto a = integer(bytes, 0, 4, note.little);
+            const auto b = integer(bytes, 4, 4, note.little);
+            if (b == 0) {
+                note.source.diagnostic("vendor_zero_denominator", "MakerNote rational has a zero denominator; raw value retained", at);
+                malformed_value = true;
+            } else {
+                const auto numerator = type == 10 ? static_cast<std::int64_t>(static_cast<std::int32_t>(a)) : static_cast<std::int64_t>(a);
+                const auto denominator = type == 10 ? static_cast<std::int64_t>(static_cast<std::int32_t>(b)) : static_cast<std::int64_t>(b);
+                note.emit(tag, field->key, ValueKind::Rational, std::to_string(numerator) + '/' + std::to_string(denominator), at, 8);
+            }
         } else if (canon && type == 3 && (tag == 1 || tag == 4)) {
             canon_array(note, tag, at, quantity);
         } else {
             note.source.diagnostic("vendor_field_shape", "MakerNote field shape outside the verified contract; raw value retained", entry_at);
         }
     }
+    if (malformed_value) { throw Failure{ParseStatus::Malformed, "Malformed MakerNote value; original IFD entries and earlier fields retained", note.source.base + note.table}; }
 }
 
 inline void canon(Reader& source, std::uint64_t at, std::uint64_t length, bool little) {
@@ -143,6 +169,25 @@ inline void canon(Reader& source, std::uint64_t at, std::uint64_t length, bool l
     };
     auto reader = source.window(0, source.size, source.group + ".maker_note.canon");
     inspect({std::move(reader), at, length, at, little}, fields, true);
+}
+
+inline void sony(Reader& source, std::uint64_t at, std::uint64_t length, bool little) {
+    constexpr Field fields[] = {
+        {0x0102, "quality_code", 4}, {0x0104, "flash_exposure_compensation_ev", 10},
+        {0x0105, "teleconverter_code", 4}, {0x0115, "white_balance_code", 4},
+        {0x1000, "multi_burst_mode_code", 4}, {0x1001, "multi_burst_width", 4},
+        {0x1002, "multi_burst_height", 4}, {0x2002, "rating", 4},
+        {0x2004, "contrast_code", 9}, {0x2005, "saturation_code", 9},
+        {0x2006, "sharpness_code", 9}, {0xb020, "color_mode", 2},
+        {0xb021, "color_temperature_kelvin", 4}, {0xb023, "scene_mode_code", 4},
+        {0xb025, "dynamic_range_optimizer_code", 4}, {0xb026, "image_stabilization_code", 4},
+        {0xb027, "lens_type_code", 4}, {0xb040, "macro_mode_code", 3},
+        {0xb041, "exposure_mode_code", 3}, {0xb042, "focus_mode_code", 3},
+        {0xb043, "autofocus_mode_code", 3}, {0xb047, "jpeg_quality_code", 3},
+        {0xb04b, "anti_blur_code", 3},
+    };
+    auto reader = source.window(0, source.size, source.group + ".maker_note.sony");
+    inspect({std::move(reader), at, length, at + 12, little}, fields);
 }
 
 }

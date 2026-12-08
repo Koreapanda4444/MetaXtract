@@ -249,6 +249,7 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
                 else { inspect_iptc(packet); }
             }
             const auto nikon_note = metadata && tag == 37500 && length >= 18 && starts(raw, std::string_view("Nikon\0\2\0\0\0", 10));
+            const auto sony_note = metadata && tag == 37500 && length >= 12 && starts(raw, std::string_view("SONY DSC \0\0\0\0", 12));
             const auto canon_note = metadata && tag == 37500 && manufacturer == "Canon";
             const auto apple = metadata && tag == 37500 && length >= 16 && starts(raw, std::string_view("Apple iOS\0", 10));
             directory.put(key, kind, std::move(value), value_at, std::move(raw), encoding, tag, true);
@@ -260,6 +261,17 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
                     directory.diagnostic("canon_maker_note_malformed", error.message, value_at);
                     malformed_vendor_note = true;
                 }
+            }
+            if (sony_note) {
+                if (!directory.context.budget().check_depth(item.depth + 1)) { throw Failure{ParseStatus::Internal, "Sony maker-note depth limit", directory.base}; }
+                try { vendor_note::sony(directory, value_at, length, little); }
+                catch (const Failure& error) {
+                    if (error.status != ParseStatus::Malformed) { throw; }
+                    directory.diagnostic("sony_maker_note_malformed", error.message, value_at);
+                    malformed_vendor_note = true;
+                }
+            } else if (metadata && tag == 37500 && manufacturer == "SONY") {
+                directory.diagnostic("sony_maker_note_unsupported", "Sony MakerNote header outside the verified DSC-IFD contract; original note retained", value_at);
             }
             if (nikon_note) {
                 auto note = directory.window(value_at + 10, length - 10, directory.group + ".maker_note.nikon");

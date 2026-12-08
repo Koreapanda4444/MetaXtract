@@ -34,3 +34,17 @@ A small set of identifiers is cross-checked with Apache-2.0 metadata-extractor
 and contributors. Its original Apache license is retained as
 `metadata-extractor-Apache-2.0.txt`. No Exiv2 or ExifTool implementation/table is copied
 or distributed. ExifTool, when separately installed, is a verification tool only.
+
+## Sony DSC-G1 and DSLR-A450
+
+Two camera-recorded APP1 metadata captures from Apache-2.0 metadata-extractor,
+revision `4d5cd46935c1987d8b19bfb49f3a24eb1d832e53`, Copyright Drew Noakes and
+contributors. Original source paths, Git blob IDs and SHA-256 are in
+`native-vendor-sony.json`. Each test input removes only the six-byte APP1
+identifier to exercise the unchanged TIFF bytes directly. No photographed artwork
+is included. The DSLR-A450 capture lacks an out-of-line preview; it intentionally
+returns a malformed/partial result while retaining valid settings both before and
+after that reference. The upstream `SonyType1MakernoteTest.java` independently
+expects the DSC-G1 exposure/quality/macro/stabilization descriptions. Its original
+Apache-2.0 license is in `metadata-extractor-Apache-2.0.txt`. These factual metadata
+captures do not authenticate a camera or establish all Sony models' compatibility.
