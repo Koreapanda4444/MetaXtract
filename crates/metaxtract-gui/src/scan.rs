@@ -43,6 +43,7 @@ pub struct ScanUi {
     pub watch: Option<crate::watch::WatchUi>,
     pub pdf_trust_roots: Option<PathBuf>,
     pdf_password: app::Zeroizing<String>,
+    input_password_enabled: bool,
     pub max_files: u64,
     pub queue: VecDeque<PathBuf>,
     pub selected_queue: std::collections::BTreeSet<PathBuf>,
@@ -73,6 +74,7 @@ impl Default for ScanUi {
             watch: None,
             pdf_trust_roots: None,
             pdf_password: Default::default(),
+            input_password_enabled: false,
             max_files: 1_000_000,
             queue: VecDeque::new(),
             selected_queue: Default::default(),
@@ -137,9 +139,10 @@ impl Desktop {
         };
         self.scan.active_source = Some(source.clone());
         let mut request = app::scan::ScanRequest::new(source, case.path().to_owned());
-        if !self.scan.pdf_password.is_empty() {
+        if self.scan.input_password_enabled {
+            self.scan.input_password_enabled = false;
             let password = std::mem::take(&mut self.scan.pdf_password);
-            match app::core::scan::PdfPassword::new(app::Zeroizing::new(
+            match app::core::scan::SessionSecret::new(app::Zeroizing::new(
                 password.as_bytes().to_vec(),
             )) {
                 Ok(password) => request.pdf_password = Some(std::sync::Arc::new(password)),
@@ -388,9 +391,18 @@ impl Desktop {
             );
         });
         ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("PDF password (next scan only)"));
-            ui.add(egui::TextEdit::singleline(&mut *self.scan.pdf_password).password(true));
+            ui.checkbox(
+                &mut self.scan.input_password_enabled,
+                crate::i18n::tr("PDF / ZIP / Office password (next scan roots only)"),
+            );
+            ui.add_enabled(
+                self.scan.input_password_enabled,
+                egui::TextEdit::singleline(&mut *self.scan.pdf_password).password(true),
+            );
         });
+        if self.scan.input_password_enabled {
+            ui.label(crate::i18n::tr("Applies to selected scan roots only; nested encrypted files need a separate scan. Passwords are not saved; empty input tries an empty password."));
+        }
         ui.horizontal(|ui| {
             if ui
                 .button(crate::i18n::tr("Choose PDF trust roots (PEM)"))

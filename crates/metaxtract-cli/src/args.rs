@@ -30,6 +30,7 @@ impl Args {
                     "max-tree-bytes",
                     "max-expansion-ratio",
                     "pdf-password-stdin",
+                    "input-password-stdin",
                     "pdf-trust-roots",
                     "pdf-verification-time",
                 ],
@@ -43,6 +44,7 @@ impl Args {
                     "max-tree-bytes",
                     "max-expansion-ratio",
                     "pdf-password-stdin",
+                    "input-password-stdin",
                     "pdf-trust-roots",
                     "pdf-verification-time",
                 ],
@@ -211,18 +213,20 @@ impl Args {
             {
                 return Err(invalid(&format!("unknown option --{name}")));
             }
-            if [
+            if ([
                 "json",
                 "pretty",
                 "progress",
                 "password-stdin",
                 "pdf-password-stdin",
+                "input-password-stdin",
                 "allow-signature-invalidation",
                 "retry-failed",
                 "include-hidden",
                 "decode-previews",
             ]
             .contains(&name.as_str())
+                || (self.word(0)? == "sanitize" && name == "preview"))
                 && value != "true"
             {
                 return Err(invalid("boolean flags cannot have a value"));
@@ -299,6 +303,7 @@ impl Args {
                     "pretty",
                     "password-stdin",
                     "pdf-password-stdin",
+                    "input-password-stdin",
                     "allow-signature-invalidation",
                     "retry-failed",
                     "include-hidden",
@@ -355,4 +360,28 @@ impl Args {
 }
 fn invalid(s: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn parsed(words: &[&str]) -> Args {
+        Args::parse(words.iter().map(OsString::from)).unwrap()
+    }
+    #[test]
+    fn image_preview_is_boolean_while_redaction_preview_keeps_record_id() {
+        assert!(
+            parsed(&["sanitize", "input.jpg", "output.jpg", "--preview=false"])
+                .validate()
+                .is_err()
+        );
+        assert!(
+            parsed(&["sanitize", "input.jpg", "output.jpg", "--preview"])
+                .validate()
+                .is_ok()
+        );
+        let redact = parsed(&["redact", "case.mxcase", "scan-id", "--preview", "42"]);
+        assert!(redact.validate().is_ok());
+        assert_eq!(redact.flag("preview").as_deref(), Some("42"));
+    }
 }

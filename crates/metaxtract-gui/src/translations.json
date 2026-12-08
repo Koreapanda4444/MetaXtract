@@ -597,5 +597,7 @@
   "View members": "구성원 보기",
   "Visual similarity": "시각 유사도",
   "Working buffer bytes": "작업 버퍼 바이트",
-  "Include verified content similarity": "원본을 검증한 내용 유사도 포함"
+  "Include verified content similarity": "원본을 검증한 내용 유사도 포함",
+  "PDF / ZIP / Office password (next scan roots only)": "PDF / ZIP / Office 암호 (다음 스캔의 원본 입력에만 적용)",
+  "Applies to selected scan roots only; nested encrypted files need a separate scan. Passwords are not saved; empty input tries an empty password.": "선택한 스캔 원본 입력에만 적용됩니다. 내부의 암호화 파일은 별도로 스캔해야 합니다. 암호는 저장하지 않으며, 빈 입력은 빈 암호로 시도합니다."
 }
