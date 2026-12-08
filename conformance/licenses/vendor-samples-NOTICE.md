@@ -48,3 +48,22 @@ after that reference. The upstream `SonyType1MakernoteTest.java` independently
 expects the DSC-G1 exposure/quality/macro/stabilization descriptions. Its original
 Apache-2.0 license is in `metadata-extractor-Apache-2.0.txt`. These factual metadata
 captures do not authenticate a camera or establish all Sony models' compatibility.
+
+## Fujifilm FinePix Z33WP and 6900ZOOM
+
+The unchanged LGPL-2.1-or-later Z33WP metadata capture is reused from the existing
+libexif corpus; its notice is `libexif-COPYING.txt`.
+
+`Fujifilm_FinePix6900ZOOM.jpg` is unchanged from ianare/exif-samples revision
+`5332a9cf0220e9c6c93f88a187daa90808051e10`, original
+[Hylidae cinerea.JPG](https://commons.wikimedia.org/wiki/File:Hylidae_cinerea.JPG),
+photograph by Ianaré Sévi, [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/)
+([legal code](https://creativecommons.org/licenses/by/3.0/legalcode)). The upstream
+repository resized the image with GIMP; MetaXtract makes no further pixel or metadata
+changes. Attribution and modification information must accompany redistribution of
+this test image. No endorsement is implied.
+
+Only version `0130` is interpreted. Supported Fuji numeric identifiers are
+cross-checked against Apache-2.0 metadata-extractor's Fujifilm directory and the
+LGPL libexif capture's independent parsed report; those are format facts, not a copied
+implementation or bulk dictionary. Original notices are retained as above.

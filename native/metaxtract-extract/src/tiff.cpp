@@ -250,7 +250,8 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
             }
             const auto nikon_note = metadata && tag == 37500 && length >= 18 && starts(raw, std::string_view("Nikon\0\2\0\0\0", 10));
             const auto sony_note = metadata && tag == 37500 && length >= 12 && starts(raw, std::string_view("SONY DSC \0\0\0\0", 12));
-            const auto canon_note = metadata && tag == 37500 && manufacturer == "Canon";
+            const auto fuji_note = metadata && tag == 37500 && length >= 12 && starts(raw, "FUJIFILM");
+            const auto canon_note = metadata && tag == 37500 && manufacturer == "Canon" && !sony_note && !fuji_note && !nikon_note;
             const auto apple = metadata && tag == 37500 && length >= 16 && starts(raw, std::string_view("Apple iOS\0", 10));
             directory.put(key, kind, std::move(value), value_at, std::move(raw), encoding, tag, true);
             if (canon_note) {
@@ -259,6 +260,15 @@ void inspect_tiff(Reader& reader, const bool metadata, const std::uint32_t depth
                 catch (const Failure& error) {
                     if (error.status != ParseStatus::Malformed) { throw; }
                     directory.diagnostic("canon_maker_note_malformed", error.message, value_at);
+                    malformed_vendor_note = true;
+                }
+            }
+            if (fuji_note) {
+                if (!directory.context.budget().check_depth(item.depth + 1)) { throw Failure{ParseStatus::Internal, "Fujifilm maker-note depth limit", directory.base}; }
+                try { vendor_note::fujifilm(directory, value_at, length); }
+                catch (const Failure& error) {
+                    if (error.status != ParseStatus::Malformed) { throw; }
+                    directory.diagnostic("fujifilm_maker_note_malformed", error.message, value_at);
                     malformed_vendor_note = true;
                 }
             }

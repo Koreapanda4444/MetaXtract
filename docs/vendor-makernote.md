@@ -13,6 +13,8 @@ actual encoded source bytes/ranges (or the containing decoded-packet identity).
 
 | Sony `SONY DSC` 12-byte prefix, inherited TIFF byte order/base, no next-IFD pointer | DSC-G1 and DSLR-A450 camera APP1 captures | Quality, white-balance, flash EV rational, focus/exposure/macro/anti-blur codes, color mode/temperature, lens code, stabilization and dynamic-range settings; packed/encrypted/model-dependent blocks remain raw |
 
+| Fujifilm `FUJIFILM` header, little-endian note-relative IFD, version `0130` | FinePix Z33WP and FinePix6900ZOOM | Format version, serial (when present), quality text, sharpness/white-balance/saturation/flash/macro/focus/picture/bracketing/warning codes and signed-rational flash EV; unverified versions remain entirely raw |
+
 Camera/lens codes are retained as codes. Unknown model IDs are not expanded into guessed
 names, and ambiguous lens codes are not resolved to a unique lens. Serial numbers and
 lens-model text are decoded only when the declared tag type/count matches the supported
@@ -30,7 +32,7 @@ refuses ambiguous duplicate Make declarations. Nested structures are not followe
 unverified IFD pointers. Existing TIFF directory cycle/depth/resource checks remain active.
 
 The camera fixtures and synthetic endian/range/array cases are in
-`conformance/corpus/native-vendor-canon.json` and `native-vendor-sony.json`; the standard conformance runner automatically
+`conformance/corpus/native-vendor-canon.json`, `native-vendor-sony.json` and `native-vendor-fujifilm.json`; the standard conformance runner automatically
 replays them through the production FFI and checks every located observation against the
 original source bytes. Actual JPEG imagery, metadata-only captures and synthetic inputs
 are labelled separately. Capture provenance is not cryptographic camera authenticity.

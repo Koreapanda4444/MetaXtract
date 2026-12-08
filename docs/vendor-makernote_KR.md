@@ -12,6 +12,8 @@
 
 | Sony `SONY DSC` 12바이트 헤더, TIFF 바이트 순서·오프셋 기준 | DSC-G1·DSLR-A450의 실제 APP1 캡처 | 화질·화이트밸런스·플래시 EV 유리수·초점·노출·매크로·흔들림 방지 코드, 색상 모드·색온도·렌즈 코드·손떨림 보정·다이내믹레인지 설정. 모델별 압축/암호화 블록은 원시 보존 |
 
+| Fujifilm `FUJIFILM` 헤더, little-endian·노트 상대 오프셋, 버전 `0130` | FinePix Z33WP·FinePix6900ZOOM | 버전·일련번호(존재 시)·화질 문자열, 선명도·화이트밸런스·채도·플래시·매크로·초점·촬영·브래케팅·경고 코드와 플래시 EV 유리수. 미확인 버전은 전체 원시 보존 |
+
 렌즈/모델 코드를 이름으로 추측하지 않는다. 일련번호와 렌즈명은 지원 태그의 값 형식과
 개수가 일치하는 경우만 해석하며 모든 표본에 해당 선택 필드가 존재하는 것은 아니다.
 모델별 CameraInfo·사용자 설정 등 미확인 블록은 원시 상태로 남긴다. Nikon·Apple과
@@ -23,7 +25,7 @@ LibRaw 경로는 유지한다. 제조사로 시간대를 추정하지 않는다.
 제조사가 모호하면 분기를 선택하지 않는다. 미확인 중첩 포인터를 순회하지 않는다.
 
 실제 JPEG·메타데이터 캡처와 합성 경계 자료는
-`conformance/corpus/native-vendor-canon.json`·`native-vendor-sony.json`에 별도로 표시했다. 기존 conformance는
+`conformance/corpus/native-vendor-canon.json`·`native-vendor-sony.json`·`native-vendor-fujifilm.json`에 별도로 표시했다. 기존 conformance는
 제품 FFI를 통해 재생하고 원본 위치와 바이트가 일치하는지 확인한다.
 [표본 고지](../conformance/licenses/vendor-samples-NOTICE.md)에 출처·재배포 조건·형식
 근거를 기록했다. 촬영 메타데이터 자체가 카메라 진위를 인증하지는 않는다.

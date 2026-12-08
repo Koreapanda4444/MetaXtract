@@ -134,6 +134,12 @@ inline void inspect(const Directory& note, std::span<const Field> supported,
                 continue;
             }
             note.source.put(field->key, ValueKind::Text, std::move(value), at, std::move(bytes), "ASCII", tag, true);
+        } else if (type == 7 && quantity == 4 && std::string_view(field->key) == "format_version") {
+            auto bytes = note.source.read(at, 4);
+            if (std::all_of(bytes.begin(), bytes.end(), [](unsigned char c) { return c >= '0' && c <= '9'; })) {
+                const std::string value(bytes.begin(), bytes.end());
+                note.source.put(field->key, ValueKind::Text, value, at, std::move(bytes), "ASCII", tag, true);
+            }
         } else if ((type == 3 || type == 4) && quantity == 1) {
             const auto value = integer(note.source.read(at, unit), 0, unit, note.little);
             note.emit(tag, field->key, ValueKind::Unsigned, std::to_string(value), at, unit);
@@ -188,6 +194,42 @@ inline void sony(Reader& source, std::uint64_t at, std::uint64_t length, bool li
     };
     auto reader = source.window(0, source.size, source.group + ".maker_note.sony");
     inspect({std::move(reader), at, length, at + 12, little}, fields);
+}
+
+inline void fujifilm(Reader& source, std::uint64_t at, std::uint64_t length) {
+    auto reader = source.window(at, length, source.group + ".maker_note.fujifilm");
+    const auto header = reader.read(0, 12);
+    const auto table = integer(header, 8, 4, true);
+    Directory note{std::move(reader), 0, length, table, true};
+    if (table < 12) { throw Failure{ParseStatus::Malformed, "Fujifilm IFD overlaps its MakerNote header", note.source.base + table}; }
+    note.require(table, 2);
+    const auto count = integer(note.source.read(table, 2), 0, 2, true);
+    note.require(table + 2, count * 12);
+    unsigned versions = 0;
+    bool supported_version = false;
+    for (std::uint64_t index = 0; index < count; ++index) {
+        note.source.checkpoint();
+        const auto entry = note.source.read(table + 2 + index * 12, 12);
+        if (integer(entry, 0, 2, true) != 0) { continue; }
+        ++versions;
+        supported_version = integer(entry, 2, 2, true) == 7 && integer(entry, 4, 4, true) == 4 && starts(entry, "0130", 8);
+    }
+    constexpr Field fields[] = {
+        {0, "format_version", 7}, {0x10, "body_serial_number", 2}, {0x1000, "quality", 2},
+        {0x1001, "sharpness_code", 3}, {0x1002, "white_balance_code", 3},
+        {0x1003, "saturation_code", 3}, {0x1010, "flash_mode_code", 3},
+        {0x1011, "flash_exposure_compensation_ev", 10}, {0x1020, "macro_mode_code", 3},
+        {0x1021, "focus_mode_code", 3}, {0x1030, "slow_sync_code", 3},
+        {0x1031, "picture_mode_code", 3}, {0x1100, "auto_bracketing_code", 3},
+        {0x1101, "sequence_number", 3}, {0x1210, "finepix_color_code", 3},
+        {0x1300, "blur_warning_code", 3}, {0x1301, "focus_warning_code", 3},
+        {0x1302, "exposure_warning_code", 3},
+    };
+    if (versions == 1 && supported_version) { inspect(note, fields); }
+    else {
+        note.source.diagnostic("fujifilm_version_unsupported", "Fujifilm MakerNote version outside verified 0130 contract; all tags retained raw", table);
+        inspect(note, {});
+    }
 }
 
 }
