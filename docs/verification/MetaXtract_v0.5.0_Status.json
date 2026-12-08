@@ -55,6 +55,14 @@
       "ubsan_options": "halt_on_error=1:print_stacktrace=1",
       "native_instrumentation": "address,undefined",
       "sanitizer_errors_reported": false
+    },
+    "macos_native": {
+      "job_id": 147194266455,
+      "conclusion": "success",
+      "rust_tests": 173,
+      "native_ctest": 1,
+      "debug_contracts": 976,
+      "release_contracts": 976
     }
   },
   "last_verified_local": {

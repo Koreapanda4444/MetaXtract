@@ -23,7 +23,8 @@
 - 새 actual-file artifact16133248129:3022bytes,ZIP SHA256 `bac9ce78bcfd3a60d2490557a9401f966f5b889cd154fe27c280f3049fdfc2e2`.
 - 새 수치는 완료 로그와 GitHub artifact 메타데이터에서 확인했다. 실행 환경 오프라인으로 새 ZIP 본문은 직접 디코드하지 않았으며, 아래 상세 clean/input-digest/작업별 수치는 직접 읽은 준비 SHA 결과로 구분한다.
 - 게시 SHA의 sanitizer job147194266429도 전체 성공했다. 실제 로그에서 ASan/UBSan native1/1, FFI976, selective7/7, protected8/8과 detect_leaks/halt/UBSan stacktrace 설정을 확인했다. sanitizer 오류 보고가 없다.
-- 게시 CI의 나머지 OS·설치 검증은 아직 진행 중이다. 정식 릴리즈 완료로 표시하지 않는다.
+- 게시 SHA의 macOS native job147194266455도 전체 성공했다. 실제 로그에서 Rust173/0, CTest1/1, debug/release 각각976계약을 확인했다.
+- 게시 CI의 Windows native·세 OS 설치 검증은 아직 진행 중이다. 정식 릴리즈 완료로 표시하지 않는다.
 
 ## 구현 범위
 
