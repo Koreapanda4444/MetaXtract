@@ -215,7 +215,8 @@ def windows_graphics(directory: Path | None):
             raise ctypes.WinError(ctypes.get_last_error())
 
 def invoke(app: Path, env: dict, *args: object, role: str = "cli", success: bool = True,
-           json_output: bool = True, graphics: Path | None = None):
+           json_output: bool = True, graphics: Path | None = None,
+           code: int | tuple[int, ...] | None = None, input_text: str | None = None):
     manifest = check_inventory(app)
     executable = app / manifest["executables"][role]
     child_env = dict(env)
@@ -225,11 +226,17 @@ def invoke(app: Path, env: dict, *args: object, role: str = "cli", success: bool
         child_env["GALLIUM_DRIVER"] = "llvmpipe"
     with windows_graphics(graphics):
         result = subprocess.run([str(executable), *map(str, args)], cwd=app.parent,
-                                env=child_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=210 if "--validate-workflows" in args else 60)
-    if success != (result.returncode == 0):
+                                env=child_env, capture_output=True, text=True, encoding="utf-8", errors="replace", input=input_text, timeout=210 if "--validate-workflows" in args else 60)
+    if input_text and input_text.rstrip("\r\n") and input_text.rstrip("\r\n") in result.stdout + result.stderr:
+        raise ValueError("session secret appeared in installed application output")
+    expected = (code,) if isinstance(code, int) else code
+    unexpected = result.returncode not in expected if expected is not None else success != (result.returncode == 0)
+    if unexpected:
         raise ValueError(f"{role} {args[0]} exit {result.returncode}: {result.stderr[-2000:]} {result.stdout[:1000]}")
     if not success or not json_output:
         return result
+    if code is not None and result.returncode != 0 and not result.stdout.strip():
+        return {}
     envelope = json.loads(result.stdout)
     if not envelope["ok"]:
         raise ValueError("CLI reported failure")
@@ -261,7 +268,8 @@ def write_evidence(path: Path) -> None:
                      + chunk(b"IDAT", zlib.compress(b"\0\xff\0\0")) + chunk(b"IEND", b""))
 
 
-def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | None = None, acceptance: Path | None = None) -> dict:
+def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | None = None, acceptance: Path | None = None,
+             require_previous_version: str | None = None, require_heif_decoder: bool = False) -> dict:
     with tempfile.TemporaryDirectory(prefix="MetaXtract install 근거 ") as temporary:
         root = Path(temporary)
         app = root / "Application with spaces 한글"
@@ -271,6 +279,8 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
         initial = previous or current
         activate(initial, app, lambda path: invoke(path, env, "--help", json_output=False))
         old = check_inventory(app)
+        if require_previous_version and (previous is None or old.get("version") != require_previous_version):
+            raise ValueError("required previous package version is unavailable: " + require_previous_version)
         check_sources(initial, old)
         invoke(app, env, "--help", role="gui", json_output=False, graphics=graphics)
         case = root / "investigation.mxcase"
@@ -291,6 +301,15 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
         settings = root / "config/retained-settings.txt"
         settings.write_text("preserve my settings / 설정 유지", encoding="utf-8")
         settings_digest = digest(settings)
+        import feature_verify
+        def call(*args, **kwargs):
+            return invoke(app, env, *args, **kwargs)
+        previous_state = feature_verify.prepare_previous(call, root, env, evidence, gui=gui)
+        if gui:
+            invoke(app, env, case, "--smoke", role="gui", json_output=False, graphics=graphics)
+            feature_verify.assert_preset_preserved(previous_state["settings"], previous_state["preset"])
+        if digest(case) != saved:
+            raise ValueError("previous desktop profile verification changed the case")
 
         # A failed activation must restore the whole previous application tree.
         def rejected(_):
@@ -332,6 +351,8 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
         invoke(app, env, "export", case, scan["scan_id"], after)
         if digest(after) != digest(records) or digest(case) != saved:
             raise ValueError("upgrade changed persisted metadata")
+        expanded = feature_verify.regression(call, root, app, env, new, case, scan["scan_id"], records, require_heif_decoder=require_heif_decoder)
+        expanded["previous_data"] = feature_verify.resume_previous(call, previous_state, evidence, gui=gui)
 
         # Writable migration keeps pre-audit payloads; read-only opens must not migrate.
         legacy = root / "schema-five.mxcase"
@@ -363,6 +384,9 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
                    else root / "config") / "MetaXtract/desktop.json"
         if gui and not desktop.is_file():
             raise ValueError("desktop did not preserve its recent-case settings")
+        if gui:
+            feature_verify.assert_preset_preserved(desktop, previous_state["preset"])
+            expanded["previous_data"]["legacy_desktop_preset_reopened"] = True
 
         if gui and new.get("executables", {}).get("launcher", sys.platform == "darwin"):
             validation = root / "Desktop workflow verification"
@@ -372,7 +396,7 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
             result = json.loads((validation / "desktop-workflows.json").read_text(encoding="utf-8"))
             if result.get("ok") is not True:
                 raise ValueError("Native desktop workflow failed: " + str(result))
-            required = ("sanitized_copy", "incremental_rescan", "monitor_start_pause_resume_stop", "source_preserved")
+            required = ("sanitized_copy", "configured_csv_preview_preset_export", "incremental_rescan", "monitor_start_pause_resume_stop", "source_preserved")
             if any(result.get(key) is not True for key in required):
                 raise ValueError("Native desktop advanced acceptance is incomplete")
             frame = validation / "desktop-frame.ppm"
@@ -399,9 +423,21 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
                 raise ValueError("Extended report lacks verification evidence")
             if not (validation / "advanced-report.html").is_file():
                 raise ValueError("Extended HTML report is missing")
+            persisted = feature_verify.assert_preset_preserved(desktop, previous_state["preset"])
+            configured = next((p for p in persisted["presets"] if p.get("name") == "Installed configured CSV acceptance"), None)
+            columns = json.loads((validation / "validation-csv-columns.json").read_text(encoding="utf-8"))
+            if configured is None or configured.get("csv_columns") != columns:
+                raise ValueError("native GUI did not persist its configured CSV preset")
+            previewed = json.loads((validation / "validation-csv-preview.json").read_text(encoding="utf-8"))
+            if previewed.get("columns") != columns or len(previewed.get("rows", [])) != 1:
+                raise ValueError("native GUI CSV preview receipt differs from its exported configuration")
+            if (validation / "validation.csv").read_bytes() != (validation / "validation-csv-reference.csv").read_bytes():
+                raise ValueError("native GUI configured CSV differs from shared export bytes")
+            expanded["gui_configured_csv"] = {"preview": True, "preset_saved_reopened": True,
+                                              "shared_export_bytes_equal": True, "legacy_preset_retained": True}
             if acceptance:
                 acceptance.mkdir(parents=True, exist_ok=True)
-                for name in ("desktop-workflows.json", "desktop-frame.ppm", "desktop-advanced.json", "advanced-report.json", "advanced-report.html", *advanced_frames):
+                for name in ("desktop-workflows.json", "desktop-frame.ppm", "desktop-advanced.json", "advanced-report.json", "advanced-report.html", "validation.csv", "validation-csv-columns.json", "validation-csv-preview.json", "validation-csv-reference.csv", *advanced_frames):
                     shutil.copyfile(validation / name, acceptance / name)
 
 
@@ -443,6 +479,9 @@ def workflow(current: Path, previous: Path | None, gui: bool, graphics: Path | N
                 "future_schema_refused": True, "unowned_files_retained": True, "removal": True,
                 "c2pa_missing_worker_refused": c2pa_missing_worker_refused,
                 "desktop_smoke": gui, "desktop_graphics": "mesa-llvmpipe" if graphics else "system",
+                "previous_version": old["version"], "current_version": new["version"],
+                "required_previous_version": require_previous_version,
+                "expanded_workflows": expanded,
                 "preserved_records": 1, "decoder_rgb": preview["rgb"]}
 
 
@@ -460,6 +499,8 @@ def main() -> int:
     parser.add_argument("--previous", type=Path, help="directory containing a previous successful native-host package")
     parser.add_argument("--previous-if-present", type=Path, help="CI baseline directory, if a previous artifact is available")
     parser.add_argument("--gui-smoke", action="store_true")
+    parser.add_argument("--require-previous-version", help="fail instead of claiming cross-version coverage from a reinstall")
+    parser.add_argument("--require-heif-decoder", action="store_true", help="Require verification-only libheif and compare decoded RGBA pixels")
     parser.add_argument("--native-formats", action="store_true", help="Exercise real installers on a clean disposable machine")
     parser.add_argument("--windows-opengl-directory", type=Path, help="CI-only Mesa graphics driver directory; never added to the package")
     args = parser.parse_args()
@@ -468,10 +509,11 @@ def main() -> int:
         raise ValueError("choose one previous-package option")
     baseline = args.previous or (args.previous_if_present if args.previous_if_present and args.previous_if_present.exists() else None)
     previous = find_package(baseline) if baseline else None
-    result = workflow(current, previous, args.gui_smoke, args.windows_opengl_directory, args.dist / "desktop-acceptance")
+    result = workflow(current, previous, args.gui_smoke, args.windows_opengl_directory, args.dist / "desktop-acceptance", args.require_previous_version, args.require_heif_decoder)
     if args.native_formats:
         from platform_verify import verify_formats
         result["native_formats"] = verify_formats(args.dist, args.gui_smoke, args.windows_opengl_directory, baseline)
+    (args.dist / "expanded-workflow-verification.json").write_text(json.dumps(result["expanded_workflows"], indent=2) + "\n", encoding="utf-8")
     destination = args.dist / "installation-verification.json"
     destination.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result))

@@ -289,55 +289,10 @@ jobs:
           path: package-current
           github-token: ${{ github.token }}
           run-id: ${{ needs.build_plan.outputs.package_run_id || github.run_id }}
-      - name: Find previous successful native package
-        id: previous-native
-        uses: actions/github-script@v8
+      - name: Download exact published v0.4.1 upgrade baseline
         env:
-          PACKAGE_ARTIFACT: Rust-MetaXtract-${{ runner.os }}-${{ runner.arch }}
-        with:
-          retries: 3
-          script: |
-            const runs = await github.rest.actions.listWorkflowRuns({
-              ...context.repo, workflow_id: 'ci.yml', branch: 'main', event: 'push',
-              status: 'success', per_page: 30
-            });
-            async function versionAt(ref) {
-              const file = await github.rest.repos.getContent({...context.repo, path: 'Cargo.toml', ref});
-              const text = Buffer.from(file.data.content, 'base64').toString('utf8');
-              const found = text.match(/^version = "([^"]+)"/m);
-              if (!found) throw new Error('Workspace version is missing');
-              return found[1];
-            }
-            const current = await versionAt(context.sha);
-            let fallback;
-            for (const run of runs.data.workflow_runs) {
-              if (run.id === context.runId) continue;
-              const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
-                ...context.repo, run_id: run.id, per_page: 100
-              });
-              if (!artifacts.data.artifacts.some(a => a.name === process.env.PACKAGE_ARTIFACT && !a.expired)) continue;
-              fallback ??= run.id;
-              const previous = await versionAt(run.head_sha);
-              if (previous !== current) {
-                core.info('Cross-version baseline: ' + previous + ' -> ' + current);
-                core.setOutput('run_id', String(run.id));
-                return;
-              }
-            }
-            if (fallback) {
-              core.setOutput('run_id', String(fallback));
-              core.info('Only same-version packages retained; verify reinstall.');
-            } else {
-              core.info('No retained previous package; verify reinstall and schema migration.');
-            }
-      - name: Download previous native package
-        if: steps.previous-native.outputs.run_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          name: Rust-MetaXtract-${{ runner.os }}-${{ runner.arch }}
-          path: previous-package
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.previous-native.outputs.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python packaging/download_previous.py --version 0.4.1 --output previous-package
       - name: Prepare Windows CI software graphics
         if: runner.os == 'Windows'
         shell: pwsh
@@ -361,18 +316,18 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb fonts-noto-cjk libxkbcommon-x11-0 libegl1 libgl1-mesa-dri libimage-exiftool-perl mediainfo
-          xvfb-run -a python packaging/verify.py --dist package-current --previous-if-present previous-package --gui-smoke --native-formats
+          sudo apt-get install -y xvfb fonts-noto-cjk libxkbcommon-x11-0 libegl1 libgl1-mesa-dri libimage-exiftool-perl mediainfo libheif1 libheif-plugin-libde265 libheif-plugin-dav1d
+          xvfb-run -a python packaging/verify.py --dist package-current --previous previous-package --require-previous-version 0.4.1 --gui-smoke --native-formats --require-heif-decoder
       - name: Compare independent development metadata references
         if: runner.os == 'Linux'
         run: python conformance/differential.py --dist package-current --mediainfo /usr/bin/mediainfo
       - name: Verify standalone installation (macOS)
         if: runner.os == 'macOS'
-        run: python packaging/verify.py --dist package-current --previous-if-present previous-package --gui-smoke --native-formats
+        run: python packaging/verify.py --dist package-current --previous previous-package --require-previous-version 0.4.1 --gui-smoke --native-formats
       - name: Verify standalone installation (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: python packaging/verify.py --dist package-current --previous-if-present previous-package --gui-smoke --native-formats --windows-opengl-directory "$env:METAXTRACT_CI_OPENGL"
+        run: python packaging/verify.py --dist package-current --previous previous-package --require-previous-version 0.4.1 --gui-smoke --native-formats --windows-opengl-directory "$env:METAXTRACT_CI_OPENGL"
       - uses: actions/upload-artifact@v4
         with:
           name: Rust-installation-${{ runner.os }}-${{ runner.arch }}
