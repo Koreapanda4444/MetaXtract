@@ -18,7 +18,9 @@ struct MsgState final {
     std::vector<MsgStream> streams;
     std::map<std::string, std::string> storages;
 };
-
+}
+#include "msg_embedded.hpp"
+namespace metaxtract::native::formats {
 inline std::string msg_tag(const std::uint32_t tag) {
     std::ostringstream text;
     text << "__substg1.0_" << std::uppercase << std::hex << std::setw(8) << std::setfill('0') << tag;
@@ -185,9 +187,11 @@ inline ParseStatus inspect_msg(Reader& source, const MsgState& state) {
             status = ParseStatus::Malformed; continue;
         }
         std::uint32_t page = 0;
+        std::uint64_t attachment_method = 0;
         for (std::size_t at = header; at < properties.bytes.size(); at += 16) {
             const auto tag = integer(properties.bytes, at, 4, true);
             if (tag == 0x3ffd0003U || (page == 0 && tag == 0x3fde0003U)) { page = static_cast<std::uint32_t>(integer(properties.bytes, at + 8, 4, true)); }
+            if (tag == 0x37050003U) { attachment_method = integer(properties.bytes, at + 8, 4, true); }
         }
         // Recipients/attachments inherit only the containing message's declared page.
         if (page == 0 && !message) {
@@ -281,11 +285,34 @@ inline ParseStatus inspect_msg(Reader& source, const MsgState& state) {
                     } else {
                         property.decoded(label, ValueKind::DecodedBytes, {stream->bytes.begin(), stream->bytes.end()}, stream->packet, 3, type == 0x48 ? "GUID" : "binary");
                         if (id == 0x1009) { property.decoded("rtf_interpretation", ValueKind::Text, "compressed_rtf_not_decoded", stream->packet); }
-
+                        if (id == 0x3701 && attachment && attachment_method == 1) {
+                            // Filename remains a claim; storage identity disambiguates duplicates.
+                            auto child = Reader(source.context, std::span<const std::uint8_t>{}, group, stream->packet);
+                            for (const auto filename_id : {std::uint32_t{0x3707001f}, std::uint32_t{0x3704001f}, std::uint32_t{0x3707001e}, std::uint32_t{0x3704001e}}) {
+                                if (const auto* filename = msg_find(state, root, msg_tag(filename_id))) {
+                                    msg_text(child, filename->bytes, static_cast<std::uint16_t>(filename_id), page, "attachment_filename", filename->packet, false); break;
+                                }
+                            }
+                            child.decoded("attachment_payload", ValueKind::DecodedBytes, {stream->bytes.begin(), stream->bytes.end()}, stream->packet, 3, "binary");
+                        }
                     }
                 } else if (type == 0x000d) {
                     property.decoded("object_property", ValueKind::Text, "embedded_storage", properties.packet);
-
+                    if (id == 0x3701 && attachment && attachment_method == 5) {
+                        const auto embedded_path = root + "/" + path_component(msg_tag(tag));
+                        if (msg_find(state, embedded_path, "__properties_version1.0") == nullptr) { throw Failure{ParseStatus::Malformed, "Embedded MSG property storage is missing", 0}; }
+                        property.decoded("embedded_message_source", ValueKind::Text, embedded_path, properties.packet);
+                        const auto exported = msg_embedded_copy(property, state, embedded_path);
+                        auto child = Reader(source.context, std::span<const std::uint8_t>{}, group, properties.packet + "/embedded");
+                        bool named = false;
+                        for (const auto filename_id : {std::uint32_t{0x3707001f}, std::uint32_t{0x3704001f}, std::uint32_t{0x3707001e}, std::uint32_t{0x3704001e}}) {
+                            if (const auto* filename = msg_find(state, root, msg_tag(filename_id))) {
+                                msg_text(child, filename->bytes, static_cast<std::uint16_t>(filename_id), page, "attachment_filename", filename->packet, false); named = true; break;
+                            }
+                        }
+                        if (!named) { child.decoded("attachment_filename", ValueKind::Text, "embedded-message.msg", properties.packet); }
+                        child.decoded("attachment_payload", ValueKind::DecodedBytes, {exported.begin(), exported.end()}, properties.packet + "/embedded", 3, "binary");
+                    }
                 } else if (type == 0x0001) { property.decoded("property_value_state", ValueKind::Text, "explicit_null", properties.packet); }
                 else { msg_scalar(property, std::span(properties.bytes).subspan(at + 8, 8), type, label, properties.packet); }
             } catch (const Failure& error) {
