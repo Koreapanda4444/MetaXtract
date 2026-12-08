@@ -1,4 +1,6 @@
 #include "format.hpp"
+#include "image_selective.hpp"
+#include <array>
 #include <map>
 #include <optional>
 #include <set>
@@ -126,24 +128,40 @@ Bytes output(const Plan& plan){
     else {out={'R','I','F','F',0,0,0,0,'W','E','B','P'};bool extended=false;for(const auto& bytes:plan.kept){auto copy=bytes;if(starts(copy,"VP8X")){extended=true;if(!exif.empty()){copy[8]|=8U;}}append(out,copy);}if(!exif.empty()){if(!extended){throw Failure{ParseStatus::Unsupported,"EXIF in a simple WebP without VP8X is unsupported",0};}append(out,webp_chunk("EXIF",exif));}if(out.size()-8>UINT32_MAX){throw Failure{ParseStatus::Unsupported,"WebP output size exceeds RIFF",0};}for(unsigned i=0;i<4;++i){out[4+i]=static_cast<std::uint8_t>((out.size()-8)>>(8U*i));}}
     return out;
 }
+Bytes selective_image(std::span<const std::uint8_t> bytes,Reader& r,std::uint32_t mask,std::uint64_t& removed){
+    Bytes out;
+    if(starts(bytes,std::string_view("\xff\xd8",2))){out={0xff,0xd8};std::uint64_t at=2;while(at<bytes.size()){r.entry();const auto start=at;range(bytes,at,2);while(bytes[at+1]==0xff){++at;range(bytes,at,2);}const auto code=bytes[at+1];at+=2;if(code==0xd9){append(out,bytes.subspan(static_cast<std::size_t>(start),static_cast<std::size_t>(at-start)));append(out,bytes.subspan(static_cast<std::size_t>(at)));return out;}if(code==1||(code>=0xd0&&code<=0xd7)){append(out,bytes.subspan(static_cast<std::size_t>(start),static_cast<std::size_t>(at-start)));continue;}range(bytes,at,2);const auto length=integer(bytes,at,2);if(length<2){throw Failure{ParseStatus::Malformed,"Invalid JPEG segment",at};}range(bytes,at,length);const auto payload=bytes.subspan(static_cast<std::size_t>(at+2),static_cast<std::size_t>(length-2));
+        if(code==0xda){at+=length;for(;at+1<bytes.size();++at){r.checkpoint();if(bytes[at]==0xff){auto next=at+1;while(next<bytes.size()&&bytes[next]==0xff){++next;}if(next==bytes.size()){break;}if(bytes[next]==0||(bytes[next]>=0xd0&&bytes[next]<=0xd7)){at=next;continue;}break;}}append(out,bytes.subspan(static_cast<std::size_t>(start),static_cast<std::size_t>(at-start)));continue;}
+        Bytes transformed(payload.begin(),payload.end());if(code==0xe1&&starts(payload,std::string_view("Exif\0\0",6))){const auto tiff=selective_exif(payload.subspan(6),r,mask);transformed={'E','x','i','f',0,0};append(transformed,tiff);}else if(code==0xe1&&starts(payload,std::string_view("http://ns.adobe.com/xap/1.0/\0",29))){const auto xml=selective_xmp(payload.subspan(29),r,mask);transformed.assign(payload.begin(),payload.begin()+29);append(transformed,xml);}else if(code==0xe1&&starts(payload,"http://ns.adobe.com/xmp/extension/")){throw Failure{ParseStatus::Unsupported,"Extended XMP selective rewriting requires verified fragment reassembly",start};}else if(code==0xed){transformed=selective_photoshop(payload,r,mask);}if(transformed!=Bytes(payload.begin(),payload.end())){++removed;append(out,jpeg_segment(code,transformed));}else{append(out,bytes.subspan(static_cast<std::size_t>(start),static_cast<std::size_t>(at+length-start)));}at+=length;
+    }throw Failure{ParseStatus::Malformed,"JPEG EOI missing",at};}
+    throw Failure{ParseStatus::Unsupported,"Unsupported selective image format",0};
+}
 void validate(Reader& r,const std::string& format){if(format=="jpeg"){inspect_jpeg(r,false);}else if(format=="png"){inspect_png(r,false);}else{inspect_webp(r,false);}}
 class SanitizeImage final:public Parser {
 public:
-    const ParserCapability& capability() const noexcept override {static const ParserCapability value{"images.sanitize","In-memory sanitized JPEG PNG WebP copies preserving rendering data","builtin",Extract,{"jpeg","png","webp"}};return value;}
+    const ParserCapability& capability() const noexcept override {static const ParserCapability value{"images.sanitize","Versioned selective JPEG PNG WebP copies preserving rendering data","builtin",Extract,{"jpeg","png","webp"}};return value;}
     ParseStatus run(ParserContext& context) const override {
         Reader r(context,0,context.source_size(),"sanitize.image");
         try {
             if(!context.budget().check_member_size(r.size)||!context.budget().reserve_allocation((r.size+65536)*4)){throw Failure{ParseStatus::Internal,"Sanitized image working budget",0};}
-            const auto bytes=r.read(0,r.size);Reader input(context,bytes,"sanitize.image.input","original-captured");const auto planned=plan(bytes,input);validate(input,planned.format);const auto before=digest(planned,input);const auto transformed=output(planned);
-            Reader after(context,transformed,"sanitize.image.output","sanitized-copy");validate(after,planned.format);const auto checked=plan(transformed,after);const auto after_digest=digest(checked,after);
+            const auto requested_mask=context.sanitize_mask();const auto mask=requested_mask==63?8U:requested_mask;if(mask==0||mask>8){throw Failure{ParseStatus::Unsupported,"Unsupported image policy version or mask",0};}
+            const auto bytes=r.read(0,r.size);Reader input(context,bytes,"sanitize.image.input","original-captured");
+            Bytes transformed;std::string format,before,after_digest;std::uint64_t removed=0,trailing=0;bool credentials=false;
+            {const auto planned=plan(bytes,input);validate(input,planned.format);before=digest(planned,input);format=planned.format;credentials=planned.credentials;if(mask==8){transformed=output(planned);removed=planned.removed;trailing=planned.trailing;}else{transformed=selective_image(bytes,input,mask,removed);}
+                Reader after(context,transformed,"sanitize.image.output","sanitized-copy");validate(after,format);const auto checked=plan(transformed,after);after_digest=digest(checked,after);
+            }
             if(before!=after_digest){throw Failure{ParseStatus::Internal,"Sanitization changed protected rendering data",0};}
-            r.decoded("format",ValueKind::Text,planned.format,"sanitized-copy");r.derived("removed_metadata_blocks",planned.removed);r.derived("removed_trailing_bytes",planned.trailing);r.derived("authenticity_metadata_removed",planned.credentials?1:0);
+            r.decoded("format",ValueKind::Text,format,"sanitized-copy");r.derived("removed_metadata_blocks",removed);r.derived("removed_trailing_bytes",trailing);r.derived("authenticity_metadata_removed",credentials?1:0);
             r.decoded("rendering_before_sha256",ValueKind::Text,before,"sanitized-copy");r.decoded("rendering_after_sha256",ValueKind::Text,after_digest,"sanitized-copy");
-            r.decoded("policy",ValueKind::Text,"remove_nonrendering_metadata_and_previews; preserve_encoded_image_data_orientation_resolution_color_profiles_and_animation; visual_content_and_retained_profiles_are_not_anonymized","sanitized-copy");
+            r.derived("image_policy_version",1);r.derived("image_policy_mask",mask);
+            r.decoded("policy",ValueKind::Text,mask==8?"image-policy-v1:all_nonrendering; protected encoded image data, orientation, resolution, color and animation preserved":"image-policy-v1:mask="+std::to_string(mask)+"; known EXIF/XMP/IPTC duplicates removed; unselected metadata and original TIFF offsets preserved; unknown metadata including MakerNote internals remains outside verified removal scope","sanitized-copy");
             r.decoded("sanitized_payload",ValueKind::DecodedBytes,std::string(transformed.begin(),transformed.end()),"sanitized-copy");return ParseStatus::Complete;
         }catch(const Failure& failure){if(context.budget().status()==BudgetStatus::Ok){r.diagnostic("sanitize_failed",failure.message,std::min(failure.offset,r.size));}return failure.status;}
     }
 };
+}
+namespace formats {
+std::vector<std::uint8_t> rendering_exif(std::span<const std::uint8_t> bytes, Reader& r){ExifRendering value;value.read(bytes,r);return value.packet();}
 }
 std::unique_ptr<Parser> image_sanitization_parser(){return std::make_unique<SanitizeImage>();}
 }

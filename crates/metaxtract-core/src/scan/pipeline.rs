@@ -41,6 +41,16 @@ pub struct ScanOptions {
     pub sanitize_copy: bool,
     #[serde(default = "default_sanitize_mask")]
     pub sanitize_property_mask: u32,
+    #[serde(default = "default_image_policy_version")]
+    pub sanitize_image_policy_version: u32,
+    #[serde(default = "default_image_mask")]
+    pub sanitize_image_mask: u32,
+}
+fn default_image_policy_version() -> u32 {
+    1
+}
+fn default_image_mask() -> u32 {
+    8
 }
 fn default_sanitize_mask() -> u32 {
     63
@@ -64,6 +74,8 @@ impl Default for ScanOptions {
             pdf_trust: Default::default(),
             sanitize_copy: false,
             sanitize_property_mask: 63,
+            sanitize_image_policy_version: 1,
+            sanitize_image_mask: 8,
         }
     }
 }
@@ -72,6 +84,12 @@ impl ScanOptions {
         self.hash.validate()?;
         if self.sanitize_copy && !(1..=63).contains(&self.sanitize_property_mask) {
             return Err(invalid("select supported sanitized copy property groups"));
+        }
+        if self.sanitize_copy
+            && (self.sanitize_image_policy_version != 1
+                || !(1..=8).contains(&self.sanitize_image_mask))
+        {
+            return Err(invalid("select a supported version 1 image copy policy"));
         }
         self.pdf_trust.validate()?;
         if !(1..=32).contains(&self.workers)
@@ -190,11 +208,6 @@ impl NativeExtractor {
             )
             .map_err(|e| io::Error::other(e.to_string()))?;
             let document = hashes.prefix.starts_with(b"%PDF-") || hashes.prefix.starts_with(b"PK");
-            if !document && options.sanitize_property_mask != 63 {
-                return Err(invalid(
-                    "image copies require the full non-rendering metadata policy",
-                ));
-            }
             let parser = if document {
                 "documents.sanitize"
             } else {
@@ -204,7 +217,11 @@ impl NativeExtractor {
                 &input,
                 parser,
                 limits.parser,
-                options.sanitize_property_mask,
+                if document {
+                    options.sanitize_property_mask
+                } else {
+                    options.sanitize_image_mask
+                },
             )
             .map_err(|e| io::Error::other(e.to_string()))?;
             crate::RecursiveExtraction {
